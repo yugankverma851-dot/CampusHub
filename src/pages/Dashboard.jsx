@@ -98,12 +98,16 @@ export default function Dashboard() {
                     {item.location} · {item.date}
                   </p>
                 </div>
-                <Badge>{item.type}</Badge>
+                <div className="item-badges-row">
+                  <Badge className={item.type === "Found" ? "badge-found" : "badge-lost"}>{item.type}</Badge>
+                  {item.isClaimed && <Badge className="badge-claimed">Claimed</Badge>}
+                </div>
                 <Link className="row-action" to="/lost-found">
                   View
                 </Link>
               </div>
             ))}
+            {!items.length && <p className="map-note">No lost or found items reported yet.</p>}
           </Card>
         </section>
         <aside className="side-stack">
@@ -121,16 +125,17 @@ export default function Dashboard() {
           </Card>
           <Card>
             <SectionTitle label="ISSUE STATUS" title="Your campus reports" link="/report-issue" />
-            {issues.map((issue) => (
+            {issues.slice(0, 3).map((issue) => (
               <div className="detail-row issue-row" key={issue.id}>
                 <span className={`status-dot ${statusClass(issue.status)}`} />
                 <div>
-                  <strong>{issue.category}</strong>
-                  <p>{issue.location}</p>
+                  <strong>{issue.title || `${issue.category} Report`}</strong>
+                  <p>{issue.location} · {issue.created}</p>
                 </div>
                 <Badge>{issue.status}</Badge>
               </div>
             ))}
+            {!issues.length && <p className="map-note">No campus reports submitted yet.</p>}
           </Card>
           <Card className="quick">
             <p className="eyebrow">QUICK ACTIONS</p>

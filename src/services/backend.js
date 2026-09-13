@@ -32,16 +32,59 @@ export const mapEvent = (x, currentUserId = null) => {
   };
 };
 
-const mapItem = (x) => ({
-  ...x,
-  type: x.item_type,
-  date: new Date(x.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-});
+const mapItem = (x) => {
+  let displayDate = "Recent";
+  if (x.item_date) {
+    displayDate = new Date(`${x.item_date}T00:00:00`).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+    });
+  } else if (x.created_at) {
+    displayDate = new Date(x.created_at).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+    });
+  }
 
-const mapIssue = (x) => ({
-  ...x,
-  created: new Date(x.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-});
+  return {
+    ...x,
+    type: x.item_type || x.type,
+    date: displayDate,
+    isClaimed: Boolean(x.claimed_by),
+  };
+};
+
+export const mapIssue = (x) => {
+  let displayCreated = "Recent";
+  if (x.created_at && !Number.isNaN(new Date(x.created_at).getTime())) {
+    displayCreated = new Date(x.created_at).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+    });
+  }
+
+  const updates = (x.issue_updates || []).map((u) => ({
+    id: u.id,
+    status: u.status,
+    message: u.message || u.note || "",
+    created_at: u.created_at,
+    date: u.created_at
+      ? new Date(u.created_at).toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : "Recent",
+  }));
+
+  return {
+    ...x,
+    title: x.title || `${x.category} Report`,
+    created: displayCreated,
+    updates,
+  };
+};
 
 export const backend = {
   enabled: supabaseEnabled,
@@ -133,47 +176,126 @@ export const backend = {
 
   async postItem(d, userId) {
     if (!supabase) return null;
+    const payload = {
+      name: d.name,
+      item_type: d.type,
+      category: d.category || "Personal",
+      location: d.location,
+      description: d.description,
+      reported_by: userId,
+      item_date: d.date || new Date().toISOString().split("T")[0],
+      image_url: d.image_url || null,
+    };
     const { data, error } = await supabase
       .from("lost_found_items")
-      .insert({
-        name: d.name,
-        item_type: d.type,
-        category: d.category,
-        location: d.location,
-        description: d.description,
-        reported_by: userId,
-      })
+      .insert(payload)
       .select()
       .single();
     if (error) throw error;
     return data ? mapItem(data) : null;
   },
 
-  async issues() {
-    if (!supabase) return [];
+  async claimItem(itemId, userId) {
+    if (!supabase) return null;
     const { data, error } = await supabase
+      .from("lost_found_items")
+      .update({
+        claimed_by: userId,
+        claimed_at: new Date().toISOString(),
+      })
+      .eq("id", itemId)
+      .select()
+      .single();
+    if (error) throw error;
+    return data ? mapItem(data) : null;
+  },
+
+  async unclaimItem(itemId, userId) {
+    if (!supabase) return null;
+    const { data, error } = await supabase
+      .from("lost_found_items")
+      .update({
+        claimed_by: null,
+        claimed_at: null,
+      })
+      .eq("id", itemId)
+      .eq("claimed_by", userId)
+      .select()
+      .single();
+    if (error) throw error;
+    return data ? mapItem(data) : null;
+  },
+
+  async issues(userId = null) {
+    if (!supabase) return [];
+    let query = supabase
       .from("issues")
-      .select("*")
+      .select(`
+        *,
+        issue_updates (
+          id,
+          issue_id,
+          status,
+          note,
+          message,
+          created_at
+        )
+      `)
       .order("created_at", { ascending: false });
+
+    if (userId) {
+      query = query.eq("reported_by", userId);
+    }
+
+    const { data, error } = await query;
     if (error) throw error;
     return (data || []).map(mapIssue);
   },
 
-  async reportIssue(d, userId) {
+  async createIssue(d, userId) {
     if (!supabase) return null;
+    const payload = {
+      title: d.title,
+      category: d.category,
+      location: d.location,
+      priority: d.priority || "Medium",
+      description: d.description,
+      image_url: d.image_url || null,
+      status: "Open",
+      reported_by: userId,
+    };
     const { data, error } = await supabase
       .from("issues")
-      .insert({
-        category: d.category,
-        location: d.location,
-        priority: d.priority,
-        description: d.description,
-        reported_by: userId,
-      })
-      .select()
+      .insert(payload)
+      .select(`
+        *,
+        issue_updates (
+          id,
+          issue_id,
+          status,
+          note,
+          message,
+          created_at
+        )
+      `)
       .single();
     if (error) throw error;
     return data ? mapIssue(data) : null;
+  },
+
+  async reportIssue(d, userId) {
+    return this.createIssue(d, userId);
+  },
+
+  async getIssueUpdates(issueId) {
+    if (!supabase) return [];
+    const { data, error } = await supabase
+      .from("issue_updates")
+      .select("*")
+      .eq("issue_id", issueId)
+      .order("created_at", { ascending: true });
+    if (error) throw error;
+    return data || [];
   },
 
   async getProfile(userId) {

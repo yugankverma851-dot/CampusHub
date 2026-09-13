@@ -85,30 +85,44 @@ const seedItems = [
 const seedIssues = [
   {
     id: 1,
+    title: "Classroom projector not powering on",
     category: "Facilities",
     location: "Academic block C-214",
     priority: "High",
     description: "Classroom projector is not powering on.",
     status: "In Progress",
     created: "Sep 11",
+    updates: [
+      { id: 1, status: "Open", message: "Report received and assigned to AV technician.", date: "Sep 11 · 9:15 AM" },
+      { id: 2, status: "In Progress", message: "Technician inspected power board; replacement ordered.", date: "Sep 11 · 11:30 AM" },
+    ],
   },
   {
     id: 2,
+    title: "Water dispenser leak near lounge",
     category: "Utilities",
     location: "Residence Hall 2",
     priority: "Medium",
     description: "Water dispenser is leaking near the common area.",
     status: "Open",
     created: "Sep 10",
+    updates: [
+      { id: 1, status: "Open", message: "Report logged with campus facilities maintenance.", date: "Sep 10 · 2:00 PM" },
+    ],
   },
   {
     id: 3,
+    title: "Pathway lighting replacement",
     category: "Safety",
     location: "East walkway",
     priority: "Low",
     description: "Pathway lighting needs replacement.",
     status: "Resolved",
     created: "Sep 8",
+    updates: [
+      { id: 1, status: "Open", message: "Work order created for electrical team.", date: "Sep 8 · 6:00 PM" },
+      { id: 2, status: "Resolved", message: "Light fixture repaired and bulb replaced.", date: "Sep 9 · 10:00 AM" },
+    ],
   },
 ];
 
@@ -143,6 +157,8 @@ export function DataProvider({ children }) {
   const [updates, setUpdates] = useState(seedUpdates);
   const [loading, setLoading] = useState(false);
   const [eventsLoading, setEventsLoading] = useState(false);
+  const [itemsLoading, setItemsLoading] = useState(false);
+  const [issuesLoading, setIssuesLoading] = useState(false);
   const [error, setError] = useState(null);
 
   const currentUser = authUser || fallbackStudent;
@@ -155,15 +171,19 @@ export function DataProvider({ children }) {
     Promise.all([
       backend.events(authUser?.id),
       backend.items(),
-      backend.issues(),
+      backend.issues(authUser?.id),
     ])
       .then(([nextEvents, nextItems, nextIssues]) => {
         if (cancelled) return;
         if (Array.isArray(nextEvents)) {
           setEvents(nextEvents);
         }
-        if (nextItems?.length) setItems(nextItems);
-        if (nextIssues?.length) setIssues(nextIssues);
+        if (Array.isArray(nextItems)) {
+          setItems(nextItems);
+        }
+        if (Array.isArray(nextIssues)) {
+          setIssues(nextIssues);
+        }
         setError(null);
       })
       .catch(() => {
@@ -175,6 +195,8 @@ export function DataProvider({ children }) {
         if (!cancelled) {
           setLoading(false);
           setEventsLoading(false);
+          setItemsLoading(false);
+          setIssuesLoading(false);
         }
       });
 
@@ -198,18 +220,58 @@ export function DataProvider({ children }) {
     }
   }, [authUser]);
 
+  const refreshItems = useCallback(async () => {
+    if (!backend.enabled) return;
+    setItemsLoading(true);
+    try {
+      const nextItems = await backend.items();
+      if (Array.isArray(nextItems)) {
+        setItems(nextItems);
+      }
+    } catch {
+      // Keep existing items
+    } finally {
+      setItemsLoading(false);
+    }
+  }, []);
+
+  const refreshIssues = useCallback(async () => {
+    if (!backend.enabled) return;
+    setIssuesLoading(true);
+    try {
+      const nextIssues = await backend.issues(authUser?.id);
+      if (Array.isArray(nextIssues)) {
+        setIssues(nextIssues);
+      }
+    } catch {
+      // Keep existing issues
+    } finally {
+      setIssuesLoading(false);
+    }
+  }, [authUser]);
+
+  const myItems = useMemo(
+    () => items.filter((item) => item.reported_by === authUser?.id || item.claimed_by === authUser?.id),
+    [items, authUser?.id],
+  );
+
   const value = useMemo(
     () => ({
       events,
       items,
+      myItems,
       issues,
       updates,
       user: currentUser,
       loading,
       eventsLoading,
+      itemsLoading,
+      issuesLoading,
       error,
       demoMode: !backend.enabled || isDemo,
       refreshEvents,
+      refreshItems,
+      refreshIssues,
 
       rsvp: async (id) => {
         const target = events.find((event) => event.id === id);
@@ -298,47 +360,143 @@ export function DataProvider({ children }) {
       },
 
       postItem: async (payload) => {
-        const localItem = {
-          ...payload,
-          id: Date.now(),
-          date: formatShortDate(payload.date),
-        };
-
         if (backend.enabled && !isDemo && authUser?.id) {
-          try {
-            const dbItem = await backend.postItem(payload, authUser.id);
-            if (dbItem) {
-              setItems((current) => [dbItem, ...current]);
-              return dbItem;
-            }
-          } catch {
-            // Fall back to local item
+          const dbItem = await backend.postItem(payload, authUser.id);
+          if (dbItem) {
+            setItems((current) => [dbItem, ...current]);
+            return dbItem;
           }
         }
+
+        const localItem = {
+          ...payload,
+          id: `local-${Date.now()}`,
+          date: formatShortDate(payload.date),
+          reported_by: authUser?.id || "demo-student-user",
+          claimed_by: null,
+          isClaimed: false,
+        };
 
         setItems((current) => [localItem, ...current]);
         return localItem;
       },
 
-      reportIssue: async (payload) => {
-        const localIssue = {
-          ...payload,
-          id: Date.now(),
-          status: "Open",
-          created: "Just now",
-        };
+      claimItem: async (id) => {
+        // Immediate optimistic UI update
+        setItems((current) =>
+          current.map((item) =>
+            item.id === id
+              ? { ...item, claimed_by: authUser?.id || "demo-student-user", isClaimed: true }
+              : item
+          )
+        );
 
         if (backend.enabled && !isDemo && authUser?.id) {
           try {
-            const dbIssue = await backend.reportIssue(payload, authUser.id);
-            if (dbIssue) {
-              setIssues((current) => [dbIssue, ...current]);
-              return dbIssue;
+            const updated = await backend.claimItem(id, authUser.id);
+            if (updated) {
+              setItems((current) =>
+                current.map((item) => (item.id === id ? updated : item))
+              );
+              return updated;
             }
-          } catch {
-            // Fall back to local issue
+          } catch (err) {
+            // Revert on error
+            setItems((current) =>
+              current.map((item) =>
+                item.id === id ? { ...item, claimed_by: null, isClaimed: false } : item
+              )
+            );
+            throw err;
           }
         }
+      },
+
+      unclaimItem: async (id) => {
+        // Immediate optimistic UI update
+        setItems((current) =>
+          current.map((item) =>
+            item.id === id ? { ...item, claimed_by: null, isClaimed: false } : item
+          )
+        );
+
+        if (backend.enabled && !isDemo && authUser?.id) {
+          try {
+            const updated = await backend.unclaimItem(id, authUser.id);
+            if (updated) {
+              setItems((current) =>
+                current.map((item) => (item.id === id ? updated : item))
+              );
+              return updated;
+            }
+          } catch (err) {
+            setItems((current) =>
+              current.map((item) =>
+                item.id === id ? { ...item, claimed_by: authUser.id, isClaimed: true } : item
+              )
+            );
+            throw err;
+          }
+        }
+      },
+
+      createIssue: async (payload) => {
+        if (backend.enabled && !isDemo && authUser?.id) {
+          const dbIssue = await backend.createIssue(payload, authUser.id);
+          if (dbIssue) {
+            setIssues((current) => [dbIssue, ...current]);
+            return dbIssue;
+          }
+        }
+
+        const localIssue = {
+          ...payload,
+          id: `local-${Date.now()}`,
+          title: payload.title || `${payload.category} Report`,
+          status: "Open",
+          priority: payload.priority || "Medium",
+          created: "Just now",
+          reported_by: authUser?.id || "demo-student-user",
+          updates: [
+            {
+              id: `update-${Date.now()}`,
+              status: "Open",
+              message: "Report received and queued for review.",
+              date: "Just now",
+            },
+          ],
+        };
+
+        setIssues((current) => [localIssue, ...current]);
+        return localIssue;
+      },
+
+      reportIssue: async (payload) => {
+        if (backend.enabled && !isDemo && authUser?.id) {
+          const dbIssue = await backend.createIssue(payload, authUser.id);
+          if (dbIssue) {
+            setIssues((current) => [dbIssue, ...current]);
+            return dbIssue;
+          }
+        }
+
+        const localIssue = {
+          ...payload,
+          id: `local-${Date.now()}`,
+          title: payload.title || `${payload.category} Report`,
+          status: "Open",
+          priority: payload.priority || "Medium",
+          created: "Just now",
+          reported_by: authUser?.id || "demo-student-user",
+          updates: [
+            {
+              id: `update-${Date.now()}`,
+              status: "Open",
+              message: "Report received and queued for review.",
+              date: "Just now",
+            },
+          ],
+        };
 
         setIssues((current) => [localIssue, ...current]);
         return localIssue;
@@ -356,16 +514,21 @@ export function DataProvider({ children }) {
     [
       events,
       items,
+      myItems,
       issues,
       updates,
       currentUser,
       loading,
       eventsLoading,
+      itemsLoading,
+      issuesLoading,
       error,
       isDemo,
       authUser,
       authSetAvatar,
       refreshEvents,
+      refreshItems,
+      refreshIssues,
     ],
   );
 
@@ -373,3 +536,4 @@ export function DataProvider({ children }) {
 }
 
 export const useData = () => useContext(Store);
+
