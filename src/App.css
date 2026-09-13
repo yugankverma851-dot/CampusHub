@@ -811,3 +811,125 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   PHASE 2A: EVENTS & RSVP STYLING
+   ========================================================================== */
+
+.form-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 600px) {
+  .form-row-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.modal-sub {
+  color: #64748b;
+  font-size: 13px;
+  margin: -6px 0 16px;
+}
+
+.event-card-cover {
+  width: 100%;
+  height: 140px;
+  object-fit: cover;
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+
+.event-modal-cover {
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  border-radius: 12px;
+  margin-bottom: 16px;
+}
+
+.button.rsvp-confirmed-btn {
+  background: #f0fdf4;
+  color: #16a34a;
+  border: 1px solid #bbf7d0;
+}
+
+.button.rsvp-confirmed-btn:hover {
+  background: #dcfce7;
+}
+
+.button.rsvp-cancel-btn {
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+.button.rsvp-cancel-btn:hover {
+  background: #fee2e2;
+}
+
+.event-feedback-banner {
+  margin-bottom: 16px;
+}
+
+.event-error-bar {
+  margin: 0 0 16px 0;
+}
+
+.event-skeleton-card {
+  min-height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.event-skeleton-content {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.skeleton-badge {
+  width: 80px;
+  height: 20px;
+  background: #e2e8f0;
+  border-radius: 99px;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+.skeleton-title {
+  width: 70%;
+  height: 22px;
+  background: #e2e8f0;
+  border-radius: 6px;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+.skeleton-text {
+  width: 90%;
+  height: 16px;
+  background: #f1f5f9;
+  border-radius: 4px;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+.skeleton-row {
+  width: 50%;
+  height: 14px;
+  background: #f1f5f9;
+  border-radius: 4px;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}

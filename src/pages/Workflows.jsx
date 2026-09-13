@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { CalendarDays, CheckCircle2, Clock3, ImagePlus, MapPin, Plus, Search, Send, X } from "lucide-react";
+import { CalendarDays, CheckCircle2, Clock3, ImagePlus, MapPin, Plus, Search, Send, X, Users, AlertCircle } from "lucide-react";
 import { Button, Card, Badge, Empty } from "../components/ui";
 import { useData } from "../data/AppData";
 
-const cats = ["All", "Technology", "Workshop", "Culture", "Career"];
+const cats = ["All", "Technology", "Workshop", "Culture", "Career", "Social", "Academic"];
 
 function Header({ eyebrow, title, text, action }) {
   return (
@@ -53,71 +53,359 @@ function Modal({ children, onClose }) {
   );
 }
 
+function EventCreateModal({ close, submit }) {
+  const [d, setD] = useState({
+    title: "",
+    category: "Technology",
+    location: "",
+    event_date: "",
+    event_time: "",
+    end_date: "",
+    end_time: "",
+    image_url: "",
+    description: "",
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  const change = (event) => setD({ ...d, [event.target.name]: event.target.value });
+
+  async function send(event) {
+    event.preventDefault();
+    if (!d.title.trim()) {
+      setError("Please provide an event title.");
+      return;
+    }
+    if (!d.location.trim()) {
+      setError("Please specify the campus location.");
+      return;
+    }
+    if (!d.event_date) {
+      setError("Please select the event start date.");
+      return;
+    }
+    if (!d.event_time) {
+      setError("Please specify the event start time.");
+      return;
+    }
+    if (!d.description.trim()) {
+      setError("Please provide a description for students.");
+      return;
+    }
+
+    setSubmitting(true);
+    setError("");
+
+    try {
+      await submit(d);
+      close();
+    } catch (err) {
+      setError(err?.message || "Failed to create event. Please verify all details and try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Modal onClose={close}>
+      <h2>Create a Campus Event</h2>
+      <p className="modal-sub">Publish an event to the campus community calendar.</p>
+      <form className="form" onSubmit={send}>
+        {error && (
+          <div className="auth-error-banner" role="alert">
+            <AlertCircle size={16} />
+            <p>{error}</p>
+          </div>
+        )}
+        <div className="form-group">
+          <label>Event Title *</label>
+          <input
+            name="title"
+            placeholder="e.g. AI & Robotics Demo Day"
+            value={d.title}
+            onChange={change}
+            disabled={submitting}
+            required
+          />
+        </div>
+
+        <div className="form-row-2">
+          <div className="form-group">
+            <label>Category *</label>
+            <select name="category" value={d.category} onChange={change} disabled={submitting}>
+              <option value="Technology">Technology</option>
+              <option value="Workshop">Workshop</option>
+              <option value="Culture">Culture</option>
+              <option value="Career">Career</option>
+              <option value="Social">Social</option>
+              <option value="Academic">Academic</option>
+            </select>
+          </div>
+          <div className="form-group">
+            <label>Location *</label>
+            <input
+              name="location"
+              placeholder="e.g. Auditorium 2 · Block 12"
+              value={d.location}
+              onChange={change}
+              disabled={submitting}
+              required
+            />
+          </div>
+        </div>
+
+        <div className="form-row-2">
+          <div className="form-group">
+            <label>Start Date *</label>
+            <input
+              name="event_date"
+              type="date"
+              value={d.event_date}
+              onChange={change}
+              disabled={submitting}
+              required
+            />
+          </div>
+          <div className="form-group">
+            <label>Start Time *</label>
+            <input
+              name="event_time"
+              type="time"
+              value={d.event_time}
+              onChange={change}
+              disabled={submitting}
+              required
+            />
+          </div>
+        </div>
+
+        <div className="form-row-2">
+          <div className="form-group">
+            <label>End Date (optional)</label>
+            <input
+              name="end_date"
+              type="date"
+              value={d.end_date}
+              onChange={change}
+              disabled={submitting}
+            />
+          </div>
+          <div className="form-group">
+            <label>End Time (optional)</label>
+            <input
+              name="end_time"
+              type="time"
+              value={d.end_time}
+              onChange={change}
+              disabled={submitting}
+            />
+          </div>
+        </div>
+
+        <div className="form-group">
+          <label>Cover Image URL (optional)</label>
+          <input
+            name="image_url"
+            type="url"
+            placeholder="https://example.com/cover.jpg"
+            value={d.image_url}
+            onChange={change}
+            disabled={submitting}
+          />
+        </div>
+
+        <div className="form-group">
+          <label>Description *</label>
+          <textarea
+            name="description"
+            placeholder="Provide event details, schedule, requirements, or agenda..."
+            value={d.description}
+            onChange={change}
+            disabled={submitting}
+            required
+          />
+        </div>
+
+        <Button type="submit" disabled={submitting}>
+          {submitting ? "Publishing event…" : "Publish Event"}
+        </Button>
+      </form>
+    </Modal>
+  );
+}
+
 export function EventsPage() {
-  const { events, rsvp } = useData();
+  const { events, rsvp, createEvent, eventsLoading, error, demoMode } = useData();
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("All");
   const [selectedId, setSelectedId] = useState(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [feedback, setFeedback] = useState("");
+
   const list = useMemo(
-    () => events.filter((event) => (cat === "All" || event.category === cat) && event.title.toLowerCase().includes(q.toLowerCase())),
-    [events, q, cat],
+    () =>
+      events.filter(
+        (event) =>
+          (cat === "All" || event.category === cat) &&
+          (event.title.toLowerCase().includes(q.toLowerCase()) ||
+            (event.location && event.location.toLowerCase().includes(q.toLowerCase())) ||
+            (event.description && event.description.toLowerCase().includes(q.toLowerCase())))
+      ),
+    [events, q, cat]
   );
   const selected = events.find((event) => event.id === selectedId);
 
+  async function handleRsvp(id) {
+    const target = events.find((e) => e.id === id);
+    const willBeRsvpd = !target?.rsvp;
+    try {
+      await rsvp(id);
+      setFeedback(willBeRsvpd ? "RSVP confirmed! Added to your campus schedule." : "RSVP cancelled.");
+      setTimeout(() => setFeedback(""), 3500);
+    } catch {
+      setFeedback("Could not update RSVP. Please try again.");
+      setTimeout(() => setFeedback(""), 3500);
+    }
+  }
+
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-      <Header eyebrow="CAMPUS CALENDAR · DEMO DATA" title="Discover what’s next" text="Find thoughtful ways to learn, meet, and make things happen." />
-      <Filters query={q} setQuery={setQ} options={cats} value={cat} setValue={setCat} placeholder="Search events" />
-      <div className="workflow-grid">
-        {list.map((event) => (
-          <Card key={event.id}>
-            <article className="event-full">
-              <Badge>{event.category}</Badge>
-              <h2>{event.title}</h2>
-              <p>{event.description}</p>
-              <div>
-                <span>
-                  <CalendarDays /> {event.date} · {event.time}
-                </span>
-                <span>
-                  <MapPin /> {event.location}
-                </span>
+      <Header
+        eyebrow={demoMode ? "CAMPUS CALENDAR · DEMO MODE" : "CAMPUS CALENDAR · LIVE DATABASE"}
+        title="Discover what’s next"
+        text="Find thoughtful ways to learn, meet, and make things happen on campus."
+        action={
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus size={16} />
+            Create event
+          </Button>
+        }
+      />
+
+      {feedback && (
+        <div className="auth-success-banner event-feedback-banner" role="status">
+          <CheckCircle2 size={16} />
+          <p>{feedback}</p>
+        </div>
+      )}
+
+      {error && (
+        <div className="status-bar error event-error-bar">
+          {error}
+        </div>
+      )}
+
+      <Filters
+        query={q}
+        setQuery={setQ}
+        options={cats}
+        value={cat}
+        setValue={setCat}
+        placeholder="Search events, topics, or locations"
+      />
+
+      {eventsLoading ? (
+        <div className="workflow-grid">
+          {[1, 2, 3, 4].map((n) => (
+            <Card key={n} className="event-skeleton-card">
+              <div className="event-skeleton-content">
+                <div className="skeleton-badge" />
+                <div className="skeleton-title" />
+                <div className="skeleton-text" />
+                <div className="skeleton-row" />
               </div>
-              <footer>
-                <button type="button" className="link-button" onClick={() => setSelectedId(event.id)}>
-                  View details
-                </button>
-                <Button onClick={() => rsvp(event.id)}>
-                  {event.rsvp ? (
-                    <>
-                      <CheckCircle2 size={16} />
-                      RSVP confirmed
-                    </>
-                  ) : (
-                    <>
-                      RSVP <Send size={16} />
-                    </>
-                  )}
-                </Button>
-              </footer>
-            </article>
-          </Card>
-        ))}
-      </div>
-      {!list.length && <Empty title="No events match those filters." />}
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <div className="workflow-grid">
+          {list.map((event) => (
+            <Card key={event.id}>
+              <article className="event-full">
+                {event.image_url && (
+                  <img src={event.image_url} alt="" className="event-card-cover" />
+                )}
+                <Badge>{event.category}</Badge>
+                <h2>{event.title}</h2>
+                <p>{event.description}</p>
+                <div>
+                  <span>
+                    <CalendarDays /> {event.date} · {event.time}
+                  </span>
+                  <span>
+                    <MapPin /> {event.location}
+                  </span>
+                  <span>
+                    <Users size={14} /> {event.rsvpCount || 0}{" "}
+                    {event.rsvpCount === 1 ? "student attending" : "students attending"}
+                  </span>
+                </div>
+                <footer>
+                  <button type="button" className="link-button" onClick={() => setSelectedId(event.id)}>
+                    View details
+                  </button>
+                  <Button
+                    className={event.rsvp ? "rsvp-confirmed-btn" : ""}
+                    onClick={() => handleRsvp(event.id)}
+                    title={event.rsvp ? "Click to cancel RSVP" : "Click to RSVP"}
+                  >
+                    {event.rsvp ? (
+                      <>
+                        <CheckCircle2 size={16} />
+                        RSVP confirmed
+                      </>
+                    ) : (
+                      <>
+                        RSVP <Send size={16} />
+                      </>
+                    )}
+                  </Button>
+                </footer>
+              </article>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {!eventsLoading && !list.length && (
+        <Empty
+          title={q || cat !== "All" ? "No events match those filters." : "No campus events scheduled yet."}
+        />
+      )}
+
+      {createOpen && (
+        <EventCreateModal
+          close={() => setCreateOpen(false)}
+          submit={createEvent}
+        />
+      )}
+
       <AnimatePresence>
         {selected && (
           <Modal onClose={() => setSelectedId(null)}>
+            {selected.image_url && (
+              <img src={selected.image_url} alt="" className="event-modal-cover" />
+            )}
             <Badge>{selected.category}</Badge>
             <h2>{selected.title}</h2>
             <p>{selected.description}</p>
             <p>
               <Clock3 /> {selected.date} · {selected.time}
+              {selected.end_time ? ` – ${selected.end_time}` : ""}
             </p>
             <p>
               <MapPin /> {selected.location}
             </p>
-            <Button onClick={() => rsvp(selected.id)}>{selected.rsvp ? "RSVP confirmed" : "Confirm RSVP"}</Button>
+            <p>
+              <Users size={15} /> <strong>{selected.rsvpCount || 0}</strong>{" "}
+              {selected.rsvpCount === 1 ? "student attending" : "students attending"}
+            </p>
+            <Button
+              className={selected.rsvp ? "rsvp-cancel-btn" : ""}
+              onClick={() => handleRsvp(selected.id)}
+            >
+              {selected.rsvp ? "Cancel RSVP" : "Confirm RSVP"}
+            </Button>
           </Modal>
         )}
       </AnimatePresence>

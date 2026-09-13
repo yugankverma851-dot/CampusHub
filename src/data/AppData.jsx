@@ -1,5 +1,5 @@
 /* oxlint-disable react/only-export-components */
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, useCallback } from "react";
 import { backend } from "../services/backend";
 import { useAuth } from "../context/AuthContext";
 
@@ -15,6 +15,7 @@ const seedEvents = [
     category: "Technology",
     description: "Student talks, startup demos, and practical AI labs.",
     rsvp: false,
+    rsvpCount: 24,
   },
   {
     id: 2,
@@ -25,6 +26,7 @@ const seedEvents = [
     category: "Workshop",
     description: "A collaborative problem-solving session for makers.",
     rsvp: false,
+    rsvpCount: 16,
   },
   {
     id: 3,
@@ -35,6 +37,7 @@ const seedEvents = [
     category: "Culture",
     description: "Stories, poetry, music and student performances.",
     rsvp: false,
+    rsvpCount: 38,
   },
   {
     id: 4,
@@ -45,6 +48,7 @@ const seedEvents = [
     category: "Career",
     description: "Build a sharper resume and practice interviews.",
     rsvp: false,
+    rsvpCount: 12,
   },
 ];
 
@@ -124,7 +128,7 @@ const fallbackStudent = {
 };
 
 function formatShortDate(value) {
-  if (!value) return "Just now";
+  if (!value) return "Upcoming";
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
   return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -137,37 +141,62 @@ export function DataProvider({ children }) {
   const [items, setItems] = useState(seedItems);
   const [issues, setIssues] = useState(seedIssues);
   const [updates, setUpdates] = useState(seedUpdates);
-  const [loading, setLoading] = useState(backend.enabled);
+  const [loading, setLoading] = useState(false);
+  const [eventsLoading, setEventsLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Active user representation from authentication layer
   const currentUser = authUser || fallbackStudent;
+  const isLive = Boolean(backend.enabled && !isDemo);
 
   useEffect(() => {
-    if (!backend.enabled) return undefined;
+    if (!isLive) return undefined;
 
     let cancelled = false;
-    Promise.all([backend.events(), backend.items(), backend.issues()])
+    Promise.all([
+      backend.events(authUser?.id),
+      backend.items(),
+      backend.issues(),
+    ])
       .then(([nextEvents, nextItems, nextIssues]) => {
         if (cancelled) return;
-        if (nextEvents?.length) setEvents(nextEvents);
+        if (Array.isArray(nextEvents)) {
+          setEvents(nextEvents);
+        }
         if (nextItems?.length) setItems(nextItems);
         if (nextIssues?.length) setIssues(nextIssues);
         setError(null);
       })
       .catch(() => {
         if (!cancelled) {
-          setError("Couldn't refresh live campus data. Showing local demo content.");
+          setError("Couldn't refresh live campus data. Showing local content.");
         }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+          setEventsLoading(false);
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isLive, authUser?.id]);
+
+  const refreshEvents = useCallback(async () => {
+    if (!backend.enabled) return;
+    setEventsLoading(true);
+    try {
+      const nextEvents = await backend.events(authUser?.id);
+      if (Array.isArray(nextEvents)) {
+        setEvents(nextEvents);
+      }
+    } catch {
+      // Keep existing events
+    } finally {
+      setEventsLoading(false);
+    }
+  }, [authUser]);
 
   const value = useMemo(
     () => ({
@@ -177,23 +206,97 @@ export function DataProvider({ children }) {
       updates,
       user: currentUser,
       loading,
+      eventsLoading,
       error,
       demoMode: !backend.enabled || isDemo,
+      refreshEvents,
+
       rsvp: async (id) => {
-        // Toggle locally
+        const target = events.find((event) => event.id === id);
+        const currentlyRsvpd = Boolean(target?.rsvp);
+        const nextRsvpd = !currentlyRsvpd;
+
+        // Immediate optimistic UI update
         setEvents((current) =>
-          current.map((event) => (event.id === id ? { ...event, rsvp: !event.rsvp } : event))
+          current.map((event) => {
+            if (event.id !== id) return event;
+            const count = event.rsvpCount ?? 0;
+            return {
+              ...event,
+              rsvp: nextRsvpd,
+              rsvpCount: nextRsvpd ? count + 1 : Math.max(0, count - 1),
+            };
+          })
         );
 
-        // Sync with backend if connected
+        // Persistent update in Supabase
         if (backend.enabled && !isDemo && authUser?.id) {
           try {
-            await backend.rsvp(id, authUser.id);
-          } catch {
-            // Local toggle is preserved
+            await backend.toggleRsvp(id, authUser.id, currentlyRsvpd);
+          } catch (err) {
+            // Revert state if backend update fails
+            setEvents((current) =>
+              current.map((event) => {
+                if (event.id !== id) return event;
+                const count = event.rsvpCount ?? 0;
+                return {
+                  ...event,
+                  rsvp: currentlyRsvpd,
+                  rsvpCount: currentlyRsvpd ? count + 1 : Math.max(0, count - 1),
+                };
+              })
+            );
+            throw err;
           }
         }
       },
+
+      createEvent: async (payload) => {
+        // Authenticated creation with Supabase
+        if (backend.enabled && !isDemo && authUser?.id) {
+          const newEvent = await backend.createEvent(payload, authUser.id);
+          if (newEvent) {
+            setEvents((current) => [newEvent, ...current]);
+            return newEvent;
+          }
+        }
+
+        // Demo mode fallback
+        let displayDate = payload.event_date;
+        if (payload.event_date) {
+          displayDate = formatShortDate(payload.event_date);
+        }
+        let displayTime = payload.event_time;
+        if (payload.event_time && payload.event_time.includes(":")) {
+          const [h, m] = payload.event_time.split(":");
+          const hour = parseInt(h, 10);
+          const ampm = hour >= 12 ? "PM" : "AM";
+          const h12 = hour % 12 || 12;
+          displayTime = `${h12}:${m} ${ampm}`;
+        }
+
+        const localEvent = {
+          id: `local-${Date.now()}`,
+          title: payload.title,
+          description: payload.description,
+          category: payload.category,
+          location: payload.location,
+          date: displayDate || "Upcoming",
+          time: displayTime || "12:00 PM",
+          event_date: payload.event_date,
+          event_time: payload.event_time,
+          end_date: payload.end_date || null,
+          end_time: payload.end_time || null,
+          image_url: payload.image_url || null,
+          created_by: authUser?.id || "demo-student-user",
+          rsvp: false,
+          rsvpCount: 0,
+        };
+
+        setEvents((current) => [localEvent, ...current]);
+        return localEvent;
+      },
+
       postItem: async (payload) => {
         const localItem = {
           ...payload,
@@ -216,6 +319,7 @@ export function DataProvider({ children }) {
         setItems((current) => [localItem, ...current]);
         return localItem;
       },
+
       reportIssue: async (payload) => {
         const localIssue = {
           ...payload,
@@ -239,15 +343,30 @@ export function DataProvider({ children }) {
         setIssues((current) => [localIssue, ...current]);
         return localIssue;
       },
+
       markUpdatesRead: () => {
         setUpdates((current) => current.map((update) => ({ ...update, unread: false })));
       },
+
       setAvatar: (file) => {
         if (!file) return;
         authSetAvatar(file);
       },
     }),
-    [events, items, issues, updates, currentUser, loading, error, isDemo, authUser, authSetAvatar],
+    [
+      events,
+      items,
+      issues,
+      updates,
+      currentUser,
+      loading,
+      eventsLoading,
+      error,
+      isDemo,
+      authUser,
+      authSetAvatar,
+      refreshEvents,
+    ],
   );
 
   return <Store.Provider value={value}>{children}</Store.Provider>;

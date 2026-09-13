@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { CalendarDays, Search, Flag, Bell, MapPin, ArrowUpRight, Ticket, CheckCircle2, Clock3 } from "lucide-react";
+import { CalendarDays, Search, Flag, Bell, MapPin, ArrowUpRight, Ticket, CheckCircle2, Clock3, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import CampusScene from "../components/CampusScene";
 import { Card, Badge } from "../components/ui";
@@ -72,12 +72,18 @@ export default function Dashboard() {
                   <p>
                     <MapPin /> {event.location}
                   </p>
+                  <p>
+                    <Users size={14} /> {event.rsvpCount || 0} attending
+                  </p>
                   <button className="rsvp" type="button" onClick={() => rsvp(event.id)}>
                     {event.rsvp ? "RSVP confirmed" : "RSVP"} <ArrowUpRight size={15} />
                   </button>
                 </article>
               ))}
             </div>
+            {!events.length && (
+              <p className="map-note">No upcoming events scheduled right now.</p>
+            )}
           </Card>
           <Card>
             <SectionTitle label="LOST & FOUND" title="Recent items" link="/lost-found" />
