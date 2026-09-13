@@ -1,39 +1,57 @@
 import { BrowserRouter, Routes, Route, useNavigate } from "react-router-dom";
 import { ArrowRight, CalendarDays, Search, ShieldCheck } from "lucide-react";
 import Shell from "./components/Shell";
+import ProtectedRoute from "./components/ProtectedRoute";
+import { AuthProvider, useAuth } from "./context/AuthContext";
 import { DataProvider } from "./data/AppData";
 import Dashboard from "./pages/Dashboard";
 import Section from "./pages/Section";
+import ProfilePage from "./pages/ProfilePage";
+import Login from "./pages/Login";
+import Signup from "./pages/Signup";
+import Logout from "./pages/Logout";
 import { EventsPage, LostFoundPage, IssuePage } from "./pages/Workflows";
 import "./App.css";
 import "./dashboard.css";
 
 function App() {
   return (
-    <DataProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route element={<Shell />}>
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/events" element={<EventsPage />} />
-            <Route path="/lost-found" element={<LostFoundPage />} />
-            <Route path="/report-issue" element={<IssuePage />} />
-            <Route path="/activity" element={<Section title="My activity" />} />
-            <Route path="/profile" element={<Section title="Profile" />} />
-            <Route path="/settings" element={<Section title="Settings" />} />
-            <Route path="/logout" element={<Section title="Signed out" />} />
-            <Route path="/dashboard/campus-map" element={<Section title="Campus map" />} />
-          </Route>
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </BrowserRouter>
-    </DataProvider>
+    <AuthProvider>
+      <DataProvider>
+        <BrowserRouter>
+          <Routes>
+            {/* Public Routes */}
+            <Route path="/" element={<Home />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/signup" element={<Signup />} />
+            <Route path="/logout" element={<Logout />} />
+
+            {/* Protected Routes */}
+            <Route element={<ProtectedRoute />}>
+              <Route element={<Shell />}>
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/events" element={<EventsPage />} />
+                <Route path="/lost-found" element={<LostFoundPage />} />
+                <Route path="/report-issue" element={<IssuePage />} />
+                <Route path="/activity" element={<Section title="My activity" />} />
+                <Route path="/profile" element={<ProfilePage />} />
+                <Route path="/settings" element={<Section title="Settings" />} />
+                <Route path="/dashboard/campus-map" element={<Section title="Campus map" />} />
+              </Route>
+            </Route>
+
+            {/* 404 Fallback */}
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </BrowserRouter>
+      </DataProvider>
+    </AuthProvider>
   );
 }
 
 function Home() {
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   function seeHowItWorks() {
     document.getElementById("features")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -51,9 +69,15 @@ function Home() {
           <a href="#features">Events</a>
           <a href="#features">About</a>
         </div>
-        <button type="button" className="login-btn" onClick={() => navigate("/dashboard")}>
-          Sign in
-        </button>
+        {user ? (
+          <button type="button" className="login-btn" onClick={() => navigate("/dashboard")}>
+            Dashboard &rarr;
+          </button>
+        ) : (
+          <button type="button" className="login-btn" onClick={() => navigate("/login")}>
+            Sign in
+          </button>
+        )}
       </nav>
       <section className="hero">
         <div className="hero-content">
@@ -82,7 +106,7 @@ function Home() {
               <small>Good morning 👋</small>
               <h3>Campus Overview</h3>
             </div>
-            <div className="avatar">Y</div>
+            <div className="avatar">{user ? user.initials : "C"}</div>
           </div>
           <div className="stats">
             <Stat icon={<CalendarDays size={20} />} value="12" label="Upcoming events" />

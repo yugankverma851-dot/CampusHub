@@ -1,20 +1,50 @@
-const url = import.meta.env.VITE_SUPABASE_URL;
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
+import { createClient } from "@supabase/supabase-js";
 
-export const supabaseEnabled = Boolean(url && key);
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-function requestError() {
-  throw new Error("Campus data request failed.");
-}
+// Verify valid URL and key are provided (and not placeholder templates)
+const isValidUrl = (url) => {
+  if (!url || typeof url !== "string") return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+};
 
+export const supabaseEnabled = Boolean(
+  isValidUrl(supabaseUrl) &&
+    supabaseAnonKey &&
+    supabaseUrl !== "https://your-project.supabase.co" &&
+    supabaseAnonKey !== "your-anon-key"
+);
+
+// Initialize the official Supabase client
+export const supabase = supabaseEnabled
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    })
+  : null;
+
+/**
+ * Backward-compatibility helper for raw REST requests if needed.
+ */
 export async function supabaseRequest(path, { method = "GET", body } = {}) {
-  if (!supabaseEnabled) throw new Error("Supabase is not configured");
+  if (!supabaseEnabled || !supabase) {
+    throw new Error("Supabase is not configured");
+  }
 
-  const res = await fetch(`${url}/rest/v1/${path}`, {
+  const res = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
     method,
     headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
+      apikey: supabaseAnonKey,
+      Authorization: `Bearer ${supabaseAnonKey}`,
       Accept: "application/json",
       "Content-Type": "application/json",
       Prefer: method === "POST" ? "return=representation" : "",
@@ -22,22 +52,26 @@ export async function supabaseRequest(path, { method = "GET", body } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
 
-  if (!res.ok) requestError();
+  if (!res.ok) {
+    throw new Error("Campus data request failed.");
+  }
+
   return res.status === 204 ? null : res.json();
 }
 
+/**
+ * Backward-compatibility helper for password sign in.
+ */
 export async function signInWithPassword(email, password) {
-  if (!supabaseEnabled) throw new Error("Supabase is not configured");
+  if (!supabaseEnabled || !supabase) {
+    throw new Error("Supabase is not configured");
+  }
 
-  const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
-    method: "POST",
-    headers: {
-      apikey: key,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ email, password }),
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email,
+    password,
   });
 
-  if (!res.ok) requestError();
-  return res.json();
+  if (error) throw error;
+  return data;
 }

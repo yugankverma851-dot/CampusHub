@@ -1,6 +1,7 @@
 /* oxlint-disable react/only-export-components */
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { backend } from "../services/backend";
+import { useAuth } from "../context/AuthContext";
 
 const Store = createContext(null);
 
@@ -113,12 +114,12 @@ const seedUpdates = [
   { id: 3, title: "Student services desk relocation", level: "Notice", time: "Yesterday · 4:30 PM", unread: true },
 ];
 
-const seedUser = {
-  firstName: "Aarav",
-  fullName: "Aarav Singh",
-  program: "Computer Science · Year 3",
+const fallbackStudent = {
+  firstName: "Campus",
+  fullName: "Campus Member",
+  program: "Student · Campus Member",
   role: "Student",
-  initials: "AS",
+  initials: "CM",
   avatarUrl: "",
 };
 
@@ -130,13 +131,17 @@ function formatShortDate(value) {
 }
 
 export function DataProvider({ children }) {
+  const { user: authUser, isDemo, setAvatarUrl: authSetAvatar } = useAuth();
+
   const [events, setEvents] = useState(seedEvents);
   const [items, setItems] = useState(seedItems);
   const [issues, setIssues] = useState(seedIssues);
   const [updates, setUpdates] = useState(seedUpdates);
-  const [user, setUser] = useState(seedUser);
   const [loading, setLoading] = useState(backend.enabled);
   const [error, setError] = useState(null);
+
+  // Active user representation from authentication layer
+  const currentUser = authUser || fallbackStudent;
 
   useEffect(() => {
     if (!backend.enabled) return undefined;
@@ -152,7 +157,7 @@ export function DataProvider({ children }) {
       })
       .catch(() => {
         if (!cancelled) {
-          setError("Couldn't refresh campus data. Showing local demo content.");
+          setError("Couldn't refresh live campus data. Showing local demo content.");
         }
       })
       .finally(() => {
@@ -170,45 +175,79 @@ export function DataProvider({ children }) {
       items,
       issues,
       updates,
-      user,
+      user: currentUser,
       loading,
       error,
-      demoMode: !backend.enabled,
+      demoMode: !backend.enabled || isDemo,
       rsvp: async (id) => {
-        setEvents((current) => current.map((event) => (event.id === id ? { ...event, rsvp: !event.rsvp } : event)));
+        // Toggle locally
+        setEvents((current) =>
+          current.map((event) => (event.id === id ? { ...event, rsvp: !event.rsvp } : event))
+        );
+
+        // Sync with backend if connected
+        if (backend.enabled && !isDemo && authUser?.id) {
+          try {
+            await backend.rsvp(id, authUser.id);
+          } catch {
+            // Local toggle is preserved
+          }
+        }
       },
       postItem: async (payload) => {
-        const item = {
+        const localItem = {
           ...payload,
           id: Date.now(),
           date: formatShortDate(payload.date),
         };
-        setItems((current) => [item, ...current]);
-        return item;
+
+        if (backend.enabled && !isDemo && authUser?.id) {
+          try {
+            const dbItem = await backend.postItem(payload, authUser.id);
+            if (dbItem) {
+              setItems((current) => [dbItem, ...current]);
+              return dbItem;
+            }
+          } catch {
+            // Fall back to local item
+          }
+        }
+
+        setItems((current) => [localItem, ...current]);
+        return localItem;
       },
       reportIssue: async (payload) => {
-        const issue = {
+        const localIssue = {
           ...payload,
           id: Date.now(),
           status: "Open",
           created: "Just now",
         };
-        setIssues((current) => [issue, ...current]);
-        return issue;
+
+        if (backend.enabled && !isDemo && authUser?.id) {
+          try {
+            const dbIssue = await backend.reportIssue(payload, authUser.id);
+            if (dbIssue) {
+              setIssues((current) => [dbIssue, ...current]);
+              return dbIssue;
+            }
+          } catch {
+            // Fall back to local issue
+          }
+        }
+
+        setIssues((current) => [localIssue, ...current]);
+        return localIssue;
       },
       markUpdatesRead: () => {
         setUpdates((current) => current.map((update) => ({ ...update, unread: false })));
       },
       setAvatar: (file) => {
         if (!file) return;
-        const avatarUrl = URL.createObjectURL(file);
-        setUser((current) => {
-          if (current.avatarUrl) URL.revokeObjectURL(current.avatarUrl);
-          return { ...current, avatarUrl };
-        });
+        authSetAvatar(file);
       },
     }),
-    [events, items, issues, updates, user, loading, error],
+    [events, items, issues, updates, currentUser, loading, error, isDemo, authUser, authSetAvatar],
   );
 
   return <Store.Provider value={value}>{children}</Store.Provider>;
