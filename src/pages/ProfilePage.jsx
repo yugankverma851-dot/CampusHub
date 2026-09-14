@@ -8,7 +8,6 @@ import { useData } from "../data/AppData";
 function ProfileForm({ user, updateProfile }) {
   const [fullName, setFullName] = useState(user?.fullName || "");
   const [program, setProgram] = useState(user?.program || "Computer Science · Year 3");
-  const [role, setRole] = useState(user?.role || "Student");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
@@ -28,7 +27,6 @@ function ProfileForm({ user, updateProfile }) {
       await updateProfile({
         full_name: fullName.trim(),
         program: program.trim(),
-        role: role.toLowerCase(),
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
@@ -103,19 +101,13 @@ function ProfileForm({ user, updateProfile }) {
         </div>
 
         <div className="form-group">
-          <label htmlFor="profile-role">
+          <label>
             <Shield size={15} /> Campus Role
           </label>
-          <select
-            id="profile-role"
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
-            disabled={saving}
-          >
-            <option value="Student">Student</option>
-            <option value="Graduate">Graduate Student</option>
-            <option value="Faculty">Faculty / Staff</option>
-          </select>
+          <div className="profile-role-readonly">
+            <Badge className="profile-role-badge">{user?.role || "Student"}</Badge>
+          </div>
+          <span className="profile-hint">Campus roles are assigned and managed by campus administrators.</span>
         </div>
 
         <Button type="submit" disabled={saving} className="profile-save-btn">

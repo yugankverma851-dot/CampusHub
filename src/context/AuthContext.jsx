@@ -260,17 +260,20 @@ export function AuthProvider({ children }) {
 
   const updateProfile = useCallback(
     async (updates) => {
+      // Disallow modifying role via standard profile update workflow
+      const { role: _ignoredRole, ...safeUpdates } = updates || {};
+
       if (isDemo) {
-        setProfile((prev) => ({ ...prev, ...updates }));
-        setUser((prev) => ({ ...prev, ...updates }));
-        return updates;
+        setProfile((prev) => ({ ...prev, ...safeUpdates }));
+        setUser((prev) => ({ ...prev, ...safeUpdates }));
+        return safeUpdates;
       }
 
       if (!supabase || !rawUser) {
         throw new Error("Cannot update profile: not signed in.");
       }
 
-      const updated = await backend.updateProfile(rawUser.id, updates);
+      const updated = await backend.updateProfile(rawUser.id, safeUpdates);
       setProfile(updated);
       setUser(formatUserProfile(rawUser, updated, false));
       return updated;
