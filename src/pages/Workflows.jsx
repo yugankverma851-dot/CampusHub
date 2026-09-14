@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { CalendarDays, CheckCircle2, Clock3, ImagePlus, MapPin, Plus, Search, Send, X, Users, AlertCircle } from "lucide-react";
+import { CalendarDays, CheckCircle2, Clock3, MapPin, Plus, Search, Send, X, Users, AlertCircle } from "lucide-react";
 import { Button, Card, Badge, Empty } from "../components/ui";
 import { useData } from "../data/AppData";
+import ImageUploadField from "../components/ImageUploadField";
+import { uploadMedia } from "../services/storage";
 
 const cats = ["All", "Technology", "Workshop", "Culture", "Career", "Social", "Academic"];
 
@@ -54,6 +56,7 @@ function Modal({ children, onClose }) {
 }
 
 function EventCreateModal({ close, submit }) {
+  const { user, demoMode } = useData();
   const [d, setD] = useState({
     title: "",
     category: "Technology",
@@ -65,6 +68,8 @@ function EventCreateModal({ close, submit }) {
     image_url: "",
     description: "",
   });
+  const [imageFile, setImageFile] = useState(null);
+  const [imageUrl, setImageUrl] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -97,7 +102,12 @@ function EventCreateModal({ close, submit }) {
     setError("");
 
     try {
-      await submit(d);
+      let finalImageUrl = imageUrl.trim() || d.image_url.trim() || null;
+      if (imageFile) {
+        const uploaded = await uploadMedia(imageFile, "events", user?.id, { isDemo: demoMode });
+        finalImageUrl = uploaded.url;
+      }
+      await submit({ ...d, image_url: finalImageUrl });
       close();
     } catch (err) {
       setError(err?.message || "Failed to create event. Please verify all details and try again.");
@@ -202,17 +212,15 @@ function EventCreateModal({ close, submit }) {
           </div>
         </div>
 
-        <div className="form-group">
-          <label>Cover Image URL (optional)</label>
-          <input
-            name="image_url"
-            type="url"
-            placeholder="https://example.com/cover.jpg"
-            value={d.image_url}
-            onChange={change}
-            disabled={submitting}
-          />
-        </div>
+        <ImageUploadField
+          label="Cover Image (optional)"
+          file={imageFile}
+          onFileChange={setImageFile}
+          url={imageUrl}
+          onUrlChange={setImageUrl}
+          disabled={submitting}
+          helperText="Upload event poster or banner (JPEG, PNG, WebP, GIF up to 5MB)."
+        />
 
         <div className="form-group">
           <label>Description *</label>
@@ -414,6 +422,7 @@ export function EventsPage() {
 }
 
 function ItemForm({ close, submit }) {
+  const { user, demoMode } = useData();
   const [d, setD] = useState({
     name: "",
     type: "Lost",
@@ -423,6 +432,8 @@ function ItemForm({ close, submit }) {
     image_url: "",
     description: "",
   });
+  const [imageFile, setImageFile] = useState(null);
+  const [imageUrl, setImageUrl] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -451,7 +462,12 @@ function ItemForm({ close, submit }) {
     setError("");
 
     try {
-      await submit(d);
+      let finalImageUrl = imageUrl.trim() || d.image_url.trim() || null;
+      if (imageFile) {
+        const uploaded = await uploadMedia(imageFile, "lost-found", user?.id, { isDemo: demoMode });
+        finalImageUrl = uploaded.url;
+      }
+      await submit({ ...d, image_url: finalImageUrl });
       close();
     } catch (err) {
       setError(err?.message || "Failed to post item. Please verify details and try again.");
@@ -529,17 +545,15 @@ function ItemForm({ close, submit }) {
           </div>
         </div>
 
-        <div className="form-group">
-          <label>Image Link (optional)</label>
-          <input
-            name="image_url"
-            type="url"
-            placeholder="https://example.com/item.jpg"
-            value={d.image_url}
-            onChange={change}
-            disabled={submitting}
-          />
-        </div>
+        <ImageUploadField
+          label="Item Photo (optional)"
+          file={imageFile}
+          onFileChange={setImageFile}
+          url={imageUrl}
+          onUrlChange={setImageUrl}
+          disabled={submitting}
+          helperText="Clear photo helps identify the item (JPEG, PNG, WebP, GIF up to 5MB)."
+        />
 
         <div className="form-group">
           <label>Detailed Description *</label>
@@ -768,7 +782,7 @@ function issueStatusClass(status) {
 }
 
 export function IssuePage() {
-  const { issues, createIssue, issuesLoading, demoMode } = useData();
+  const { issues, createIssue, issuesLoading, demoMode, user } = useData();
   const [d, setD] = useState({
     title: "",
     category: "Facilities",
@@ -777,7 +791,8 @@ export function IssuePage() {
     description: "",
     photoName: "",
   });
-  const [preview, setPreview] = useState("");
+  const [imageFile, setImageFile] = useState(null);
+  const [imageUrl, setImageUrl] = useState("");
   const [feedback, setFeedback] = useState("");
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -804,7 +819,18 @@ export function IssuePage() {
     setFeedback("");
 
     try {
-      await createIssue(d);
+      let finalImageUrl = imageUrl.trim() || null;
+      let photoName = d.photoName || "";
+      if (imageFile) {
+        photoName = imageFile.name;
+        const uploaded = await uploadMedia(imageFile, "issues", user?.id, { isDemo: demoMode });
+        finalImageUrl = uploaded.url;
+      }
+      await createIssue({
+        ...d,
+        image_url: finalImageUrl,
+        photoName: photoName || (finalImageUrl ? "Attached image" : ""),
+      });
       setFeedback("Report submitted successfully. Campus operations has been notified.");
       setD({
         title: "",
@@ -814,8 +840,8 @@ export function IssuePage() {
         description: "",
         photoName: "",
       });
-      if (preview) URL.revokeObjectURL(preview);
-      setPreview("");
+      setImageFile(null);
+      setImageUrl("");
       setTimeout(() => setFeedback(""), 5000);
     } catch (err) {
       setFormError(err?.message || "Failed to submit issue report. Please try again.");
@@ -912,23 +938,15 @@ export function IssuePage() {
               />
             </div>
 
-            <label className="upload">
-              <ImagePlus />
-              <span>{d.photoName || "Add photo (optional)"}</span>
-              <input
-                type="file"
-                accept="image/*"
-                disabled={submitting}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (!file) return;
-                  if (preview) URL.revokeObjectURL(preview);
-                  setPreview(URL.createObjectURL(file));
-                  setD({ ...d, photoName: file.name });
-                }}
-              />
-            </label>
-            {preview && <img src={preview} alt="Upload preview" className="photo-preview" />}
+            <ImageUploadField
+              label="Photo Evidence (optional)"
+              file={imageFile}
+              onFileChange={setImageFile}
+              url={imageUrl}
+              onUrlChange={setImageUrl}
+              disabled={submitting}
+              helperText="Add visual evidence to help facilities resolve the issue faster (JPEG, PNG, WebP, GIF up to 5MB)."
+            />
 
             <Button type="submit" disabled={submitting}>
               {submitting ? "Submitting report…" : "Submit report"}
@@ -992,7 +1010,12 @@ export function IssuePage() {
               <Clock3 size={14} /> Reported {selected.created || "Recently"}
             </span>
           </div>
-          {selected.photoName && <p className="success">Photo attached: {selected.photoName}</p>}
+          {selected.image_url && (
+            <img src={selected.image_url} alt="" className="event-modal-cover" />
+          )}
+          {selected.photoName && !selected.image_url && (
+            <p className="success">Photo attached: {selected.photoName}</p>
+          )}
 
           <div className="issue-modal-timeline-section">
             <div className="timeline">

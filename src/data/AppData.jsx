@@ -126,10 +126,79 @@ const seedIssues = [
   },
 ];
 
+const seedAllIssues = [
+  ...seedIssues,
+  {
+    id: 4,
+    title: "Library HVAC low airflow on 3rd floor",
+    category: "Facilities",
+    location: "Central Library · 3rd Floor Quiet Study",
+    priority: "High",
+    description: "Ventilation is extremely low and ambient temperature has exceeded 28°C.",
+    status: "New",
+    created: "Sep 12",
+    reported_by: "demo-student-user-2",
+    updates: [
+      { id: 1, status: "New", message: "Initial automated alert received from student report.", date: "Sep 12 · 8:30 AM" },
+    ],
+  },
+  {
+    id: 5,
+    title: "Broken emergency lighting unit in Stairwell B",
+    category: "Safety",
+    location: "Block 14 · Stairwell B",
+    priority: "High",
+    description: "Backup battery indicator is flashing red and the LED panel is unlit.",
+    status: "Acknowledged",
+    created: "Sep 12",
+    reported_by: "demo-student-user-3",
+    updates: [
+      { id: 1, status: "Open", message: "Report logged via safety audit.", date: "Sep 12 · 9:00 AM" },
+      { id: 2, status: "Acknowledged", message: "Assigned to electrical response team; inspection queued.", date: "Sep 12 · 9:45 AM" },
+    ],
+  },
+];
+
+const seedStaffMembers = [
+  { id: "staff-1", full_name: "Marcus Vance", role: "Facilities Lead", avatar_url: "" },
+  { id: "staff-2", full_name: "Elena Rostova", role: "Safety Officer", avatar_url: "" },
+  { id: "staff-3", full_name: "Devon Chen", role: "Utilities Specialist", avatar_url: "" },
+];
+
 const seedUpdates = [
   { id: 1, title: "Academic timetable window opens", level: "High", time: "Today · 9:00 AM", unread: true },
   { id: 2, title: "Library extended hours this weekend", level: "Info", time: "Today · 8:15 AM", unread: true },
   { id: 3, title: "Student services desk relocation", level: "Notice", time: "Yesterday · 4:30 PM", unread: true },
+];
+
+const seedNotifications = [
+  {
+    id: "demo-notif-1",
+    type: "event",
+    title: "AI & Innovation Summit",
+    message: "Reminder: Event starts at 10:00 AM in Auditorium 2.",
+    read: false,
+    created_at: new Date(Date.now() - 1000 * 60 * 45).toISOString(),
+    time: "45m ago",
+  },
+  {
+    id: "demo-notif-2",
+    type: "issue",
+    title: "Classroom projector report updated",
+    message: "AV technician inspected power board; replacement ordered.",
+    read: false,
+    created_at: new Date(Date.now() - 1000 * 60 * 180).toISOString(),
+    time: "3h ago",
+  },
+  {
+    id: "demo-notif-3",
+    type: "system",
+    title: "Welcome to CampusHub",
+    message: "Discover campus events, lost & found belongings, and facilities care.",
+    read: true,
+    created_at: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
+    time: "Yesterday",
+  },
 ];
 
 const fallbackStudent = {
@@ -154,36 +223,51 @@ export function DataProvider({ children }) {
   const [events, setEvents] = useState(seedEvents);
   const [items, setItems] = useState(seedItems);
   const [issues, setIssues] = useState(seedIssues);
+  const [allIssues, setAllIssues] = useState(seedAllIssues);
+  const [staffMembers, setStaffMembers] = useState(seedStaffMembers);
   const [updates, setUpdates] = useState(seedUpdates);
   const [loading, setLoading] = useState(false);
   const [eventsLoading, setEventsLoading] = useState(false);
   const [itemsLoading, setItemsLoading] = useState(false);
   const [issuesLoading, setIssuesLoading] = useState(false);
+  const [allIssuesLoading, setAllIssuesLoading] = useState(false);
+  const [notifications, setNotifications] = useState(seedNotifications);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [error, setError] = useState(null);
 
   const currentUser = authUser || fallbackStudent;
   const isLive = Boolean(backend.enabled && !isDemo);
 
+  const unreadNotificationCount = useMemo(
+    () => notifications.filter((notif) => !notif.read).length,
+    [notifications],
+  );
+
   useEffect(() => {
     if (!isLive) return undefined;
 
     let cancelled = false;
-    Promise.all([
+    const isStaff = authUser?.role === "Staff" || authUser?.role === "Admin";
+    const loadPromises = [
       backend.events(authUser?.id),
       backend.items(),
       backend.issues(authUser?.id),
-    ])
-      .then(([nextEvents, nextItems, nextIssues]) => {
+      backend.notifications(authUser?.id),
+    ];
+    if (isStaff) {
+      loadPromises.push(backend.allIssues());
+      loadPromises.push(backend.getStaffMembers());
+    }
+
+    Promise.all(loadPromises)
+      .then(([nextEvents, nextItems, nextIssues, nextNotifications, nextAllIssues, nextStaff]) => {
         if (cancelled) return;
-        if (Array.isArray(nextEvents)) {
-          setEvents(nextEvents);
-        }
-        if (Array.isArray(nextItems)) {
-          setItems(nextItems);
-        }
-        if (Array.isArray(nextIssues)) {
-          setIssues(nextIssues);
-        }
+        if (Array.isArray(nextEvents)) setEvents(nextEvents);
+        if (Array.isArray(nextItems)) setItems(nextItems);
+        if (Array.isArray(nextIssues)) setIssues(nextIssues);
+        if (Array.isArray(nextNotifications)) setNotifications(nextNotifications);
+        if (Array.isArray(nextAllIssues)) setAllIssues(nextAllIssues);
+        if (Array.isArray(nextStaff)) setStaffMembers(nextStaff);
         setError(null);
       })
       .catch(() => {
@@ -197,13 +281,75 @@ export function DataProvider({ children }) {
           setEventsLoading(false);
           setItemsLoading(false);
           setIssuesLoading(false);
+          setAllIssuesLoading(false);
+          setNotificationsLoading(false);
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [isLive, authUser?.id]);
+  }, [isLive, authUser?.id, authUser?.role]);
+
+  // Realtime subscriptions for live notifications and issue changes
+  useEffect(() => {
+    if (!isLive || !authUser?.id) {
+      return undefined;
+    }
+
+    const unsubNotifications = backend.subscribeNotifications(authUser.id, {
+      onInsert: (newNotif) => {
+        setNotifications((current) => {
+          if (current.some((n) => n.id === newNotif.id)) return current;
+          return [newNotif, ...current];
+        });
+      },
+      onUpdate: (updatedNotif) => {
+        setNotifications((current) =>
+          current.map((n) => (n.id === updatedNotif.id ? updatedNotif : n)),
+        );
+      },
+      onDelete: (deletedId) => {
+        setNotifications((current) => current.filter((n) => n.id !== deletedId));
+      },
+    });
+
+    const unsubIssues = backend.subscribeIssues(authUser.id, {
+      onUpdate: (updatedIssue) => {
+        setIssues((current) =>
+          current.map((issue) =>
+            issue.id === updatedIssue.id ? { ...issue, ...updatedIssue } : issue,
+          ),
+        );
+      },
+    });
+
+    let unsubAllIssues = () => {};
+    if (authUser?.role === "Staff" || authUser?.role === "Admin") {
+      unsubAllIssues = backend.subscribeAllIssues({
+        onInsert: (newIssue) => {
+          setAllIssues((current) => {
+            if (current.some((i) => i.id === newIssue.id)) return current;
+            return [newIssue, ...current];
+          });
+        },
+        onUpdate: (updatedIssue) => {
+          setAllIssues((current) =>
+            current.map((i) => (i.id === updatedIssue.id ? { ...i, ...updatedIssue } : i)),
+          );
+        },
+        onDelete: (deletedId) => {
+          setAllIssues((current) => current.filter((i) => i.id !== deletedId));
+        },
+      });
+    }
+
+    return () => {
+      unsubNotifications();
+      unsubIssues();
+      unsubAllIssues();
+    };
+  }, [isLive, authUser?.id, authUser?.role]);
 
   const refreshEvents = useCallback(async () => {
     if (!backend.enabled) return;
@@ -250,6 +396,40 @@ export function DataProvider({ children }) {
     }
   }, [authUser]);
 
+  const refreshNotifications = useCallback(async () => {
+    if (!backend.enabled || !authUser?.id) return;
+    setNotificationsLoading(true);
+    try {
+      const nextNotifications = await backend.notifications(authUser.id);
+      if (Array.isArray(nextNotifications)) {
+        setNotifications(nextNotifications);
+      }
+    } catch {
+      // Keep existing notifications
+    } finally {
+      setNotificationsLoading(false);
+    }
+  }, [authUser]);
+
+  const refreshAllIssues = useCallback(async () => {
+    if (!backend.enabled) return;
+    setAllIssuesLoading(true);
+    try {
+      const list = await backend.allIssues();
+      if (Array.isArray(list)) {
+        setAllIssues(list);
+      }
+      const staffList = await backend.getStaffMembers();
+      if (Array.isArray(staffList)) {
+        setStaffMembers(staffList);
+      }
+    } catch {
+      // Keep existing
+    } finally {
+      setAllIssuesLoading(false);
+    }
+  }, []);
+
   const myItems = useMemo(
     () => items.filter((item) => item.reported_by === authUser?.id || item.claimed_by === authUser?.id),
     [items, authUser?.id],
@@ -261,17 +441,25 @@ export function DataProvider({ children }) {
       items,
       myItems,
       issues,
+      allIssues,
+      allIssuesLoading,
+      staffMembers,
       updates,
       user: currentUser,
       loading,
       eventsLoading,
       itemsLoading,
       issuesLoading,
+      notifications,
+      notificationsLoading,
+      unreadNotificationCount,
       error,
       demoMode: !backend.enabled || isDemo,
       refreshEvents,
       refreshItems,
       refreshIssues,
+      refreshAllIssues,
+      refreshNotifications,
 
       rsvp: async (id) => {
         const target = events.find((event) => event.id === id);
@@ -502,6 +690,153 @@ export function DataProvider({ children }) {
         return localIssue;
       },
 
+      updateIssueStatus: async (issueId, newStatus, note = "") => {
+        const timestamp = "Just now";
+        const newUpdateEntry = {
+          id: `local-upd-${Date.now()}`,
+          status: newStatus,
+          message: note.trim() || `Status updated to ${newStatus}`,
+          date: timestamp,
+          created_at: new Date().toISOString(),
+        };
+
+        const updater = (current) =>
+          current.map((item) => {
+            if (item.id !== issueId) return item;
+            return {
+              ...item,
+              status: newStatus,
+              updates: [newUpdateEntry, ...(item.updates || [])],
+            };
+          });
+
+        setAllIssues(updater);
+        setIssues(updater);
+
+        if (backend.enabled && !isDemo && authUser?.id) {
+          try {
+            const updated = await backend.updateIssueStatus(issueId, newStatus, authUser.id, note);
+            if (updated) {
+              setAllIssues((current) => current.map((i) => (i.id === issueId ? updated : i)));
+              setIssues((current) => current.map((i) => (i.id === issueId ? updated : i)));
+              return updated;
+            }
+          } catch (err) {
+            refreshAllIssues();
+            refreshIssues();
+            throw err;
+          }
+        }
+      },
+
+      addIssueUpdate: async (issueId, { status, message }) => {
+        const timestamp = "Just now";
+        const newUpdateEntry = {
+          id: `local-upd-${Date.now()}`,
+          status: status || "Open",
+          message: message.trim(),
+          date: timestamp,
+          created_at: new Date().toISOString(),
+        };
+
+        const updater = (current) =>
+          current.map((item) => {
+            if (item.id !== issueId) return item;
+            return {
+              ...item,
+              status: status || item.status,
+              updates: [newUpdateEntry, ...(item.updates || [])],
+            };
+          });
+
+        setAllIssues(updater);
+        setIssues(updater);
+
+        if (backend.enabled && !isDemo && authUser?.id) {
+          try {
+            const updated = await backend.addIssueUpdate(issueId, {
+              status,
+              message,
+              staffUserId: authUser.id,
+            });
+            if (updated) {
+              setAllIssues((current) => current.map((i) => (i.id === issueId ? updated : i)));
+              setIssues((current) => current.map((i) => (i.id === issueId ? updated : i)));
+              return updated;
+            }
+          } catch (err) {
+            refreshAllIssues();
+            refreshIssues();
+            throw err;
+          }
+        }
+      },
+
+      assignIssue: async (issueId, assignedStaffId) => {
+        const updater = (current) =>
+          current.map((item) => (item.id === issueId ? { ...item, assigned_to: assignedStaffId } : item));
+
+        setAllIssues(updater);
+        setIssues(updater);
+
+        if (backend.enabled && !isDemo && authUser?.id) {
+          try {
+            const updated = await backend.assignIssue(issueId, assignedStaffId);
+            if (updated) {
+              setAllIssues((current) => current.map((i) => (i.id === issueId ? updated : i)));
+              setIssues((current) => current.map((i) => (i.id === issueId ? updated : i)));
+              return updated;
+            }
+          } catch (err) {
+            refreshAllIssues();
+            throw err;
+          }
+        }
+      },
+
+      markNotificationRead: async (id) => {
+        const target = notifications.find((n) => n.id === id);
+        if (!target || target.read) return;
+
+        // Immediate optimistic UI update
+        setNotifications((current) =>
+          current.map((n) => (n.id === id ? { ...n, read: true } : n)),
+        );
+
+        if (backend.enabled && !isDemo && authUser?.id) {
+          try {
+            await backend.markNotificationRead(id, authUser.id);
+          } catch (err) {
+            // Revert state on error
+            setNotifications((current) =>
+              current.map((n) => (n.id === id ? { ...n, read: false } : n)),
+            );
+            throw err;
+          }
+        }
+      },
+
+      markAllNotificationsRead: async () => {
+        const hasUnread = notifications.some((n) => !n.read);
+        if (!hasUnread) return;
+
+        const previous = notifications;
+        // Immediate optimistic UI update
+        setNotifications((current) =>
+          current.map((n) => ({ ...n, read: true })),
+        );
+
+        if (backend.enabled && !isDemo && authUser?.id) {
+          try {
+            await backend.markAllNotificationsRead(authUser.id);
+          } catch (err) {
+            // Revert state on error
+            setNotifications(previous);
+            throw err;
+          }
+        }
+      },
+
       markUpdatesRead: () => {
         setUpdates((current) => current.map((update) => ({ ...update, unread: false })));
       },
@@ -516,12 +851,18 @@ export function DataProvider({ children }) {
       items,
       myItems,
       issues,
+      allIssues,
+      allIssuesLoading,
+      staffMembers,
       updates,
       currentUser,
       loading,
       eventsLoading,
       itemsLoading,
       issuesLoading,
+      notifications,
+      notificationsLoading,
+      unreadNotificationCount,
       error,
       isDemo,
       authUser,
@@ -529,6 +870,8 @@ export function DataProvider({ children }) {
       refreshEvents,
       refreshItems,
       refreshIssues,
+      refreshAllIssues,
+      refreshNotifications,
     ],
   );
 

@@ -11,6 +11,8 @@ import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import Logout from "./pages/Logout";
 import { EventsPage, LostFoundPage, IssuePage } from "./pages/Workflows";
+import AdminPage from "./pages/AdminPage";
+import AdminRoute from "./components/AdminRoute";
 import "./App.css";
 import "./dashboard.css";
 
@@ -33,6 +35,14 @@ function App() {
                 <Route path="/events" element={<EventsPage />} />
                 <Route path="/lost-found" element={<LostFoundPage />} />
                 <Route path="/report-issue" element={<IssuePage />} />
+                <Route
+                  path="/admin"
+                  element={
+                    <AdminRoute>
+                      <AdminPage />
+                    </AdminRoute>
+                  }
+                />
                 <Route path="/activity" element={<Section title="My activity" />} />
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/settings" element={<Section title="Settings" />} />

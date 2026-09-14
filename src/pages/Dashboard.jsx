@@ -21,10 +21,9 @@ function greeting(date) {
 }
 
 export default function Dashboard() {
-  const { events, items, issues, updates, user, rsvp, setAvatar } = useData();
+  const { events, items, issues, updates, unreadNotificationCount, user, rsvp, setAvatar } = useData();
   const now = new Date();
   const openIssues = issues.filter((issue) => statusClass(issue.status) !== "resolved");
-  const unread = updates.filter((update) => update.unread).length;
 
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
@@ -50,7 +49,7 @@ export default function Dashboard() {
         <Stat icon={<CalendarDays />} value={pad(events.length)} title="Upcoming events" detail={events.length ? "From your campus calendar" : "None listed yet"} />
         <Stat icon={<Search />} value={pad(items.length)} title="Lost & Found" detail={items.length ? "Recent campus items" : "No items yet"} />
         <Stat icon={<Flag />} value={pad(openIssues.length)} title="Open issues" detail={openIssues.length ? "Under review" : "All clear"} />
-        <Stat icon={<Bell />} value={pad(unread)} title="Notifications" detail={unread ? "Require attention" : "You're up to date"} />
+        <Stat icon={<Bell />} value={pad(unreadNotificationCount ?? 0)} title="Notifications" detail={unreadNotificationCount ? `${unreadNotificationCount} unread` : "You're up to date"} />
       </div>
       <div className="dashboard-columns">
         <section className="wide-stack">

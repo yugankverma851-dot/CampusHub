@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef, useEffect } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -13,30 +13,46 @@ import {
   X,
   Bell,
   Search,
+  Check,
+  ShieldCheck,
 } from "lucide-react";
 import { useData } from "../data/AppData";
-
-const items = [
-  ["Dashboard", "/dashboard", LayoutDashboard],
-  ["Events", "/events", CalendarDays],
-  ["Lost & Found", "/lost-found", MapPin],
-  ["Report issue", "/report-issue", Flag],
-  ["My activity", "/activity", Activity],
-  ["Profile", "/profile", UserRound],
-  ["Settings", "/settings", Settings],
-  ["Log out", "/logout", LogOut],
-];
 
 export default function Shell() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const notesRef = useRef(null);
   const navigate = useNavigate();
-  const { events, items: lostItems, issues, updates, user, loading, error, demoMode, markUpdatesRead, setAvatar } =
-    useData();
+  const {
+    events,
+    items: lostItems,
+    issues,
+    notifications,
+    unreadNotificationCount,
+    markNotificationRead,
+    markAllNotificationsRead,
+    user,
+    loading,
+    error,
+    demoMode,
+    setAvatar,
+  } = useData();
 
-  const unread = updates.filter((update) => update.unread).length;
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (notesRef.current && !notesRef.current.contains(event.target)) {
+        setNotesOpen(false);
+      }
+    }
+    if (notesOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [notesOpen]);
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (q.length < 2) return [];
@@ -52,6 +68,33 @@ export default function Shell() {
         .map((issue) => ({ id: `issue-${issue.id}`, label: `${issue.category} · ${issue.location}`, hint: "Issue", to: "/report-issue" })),
     ].slice(0, 8);
   }, [query, events, lostItems, issues]);
+
+  const isStaffOrAdmin = useMemo(() => {
+    const role = String(user?.role || "").toLowerCase();
+    return role === "staff" || role === "admin";
+  }, [user]);
+
+  const navItems = useMemo(() => {
+    const base = [
+      ["Dashboard", "/dashboard", LayoutDashboard],
+      ["Events", "/events", CalendarDays],
+      ["Lost & Found", "/lost-found", MapPin],
+      ["Report issue", "/report-issue", Flag],
+    ];
+
+    if (isStaffOrAdmin) {
+      base.push(["Admin", "/admin", ShieldCheck]);
+    }
+
+    base.push(
+      ["My activity", "/activity", Activity],
+      ["Profile", "/profile", UserRound],
+      ["Settings", "/settings", Settings],
+      ["Log out", "/logout", LogOut],
+    );
+
+    return base;
+  }, [isStaffOrAdmin]);
 
   function onSearchSubmit(event) {
     event.preventDefault();
@@ -74,7 +117,7 @@ export default function Shell() {
             <X />
           </button>
         </div>
-        {items.map(([label, path, Icon]) => (
+        {navItems.map(([label, path, Icon]) => (
           <NavLink
             key={path}
             to={path}
@@ -122,28 +165,79 @@ export default function Shell() {
             )}
           </form>
           <div>
-            <div className="header-pop">
+            <div className="header-pop" ref={notesRef}>
               <button
                 type="button"
                 className="bell"
-                aria-label={unread ? `${unread} unread notifications` : "Notifications"}
-                onClick={() => {
-                  setNotesOpen((value) => !value);
-                  markUpdatesRead();
-                }}
+                aria-label={
+                  unreadNotificationCount
+                    ? `${unreadNotificationCount} unread notifications`
+                    : "Notifications"
+                }
+                onClick={() => setNotesOpen((value) => !value)}
               >
                 <Bell size={20} />
-                {unread > 0 && <span className="bell-dot">{unread}</span>}
+                {unreadNotificationCount > 0 && (
+                  <span className="bell-dot">
+                    {unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}
+                  </span>
+                )}
               </button>
+
               {notesOpen && (
                 <div className="header-panel notes-panel">
-                  <p>Demo notifications — not synced yet.</p>
-                  {updates.map((update) => (
-                    <div key={update.id}>
-                      <strong>{update.title}</strong>
-                      <small>{update.time}</small>
+                  <div className="notes-header">
+                    <div className="notes-title-wrap">
+                      <strong>Notifications</strong>
+                      {unreadNotificationCount > 0 && (
+                        <span className="notes-badge">{unreadNotificationCount} new</span>
+                      )}
                     </div>
-                  ))}
+                    {unreadNotificationCount > 0 && (
+                      <button
+                        type="button"
+                        className="notes-action-btn"
+                        onClick={() => markAllNotificationsRead()}
+                        title="Mark all notifications as read"
+                      >
+                        <Check size={14} /> Mark all read
+                      </button>
+                    )}
+                  </div>
+
+                  {demoMode && (
+                    <p className="notes-demo-notice">Demo mode · Local notifications simulation</p>
+                  )}
+
+                  <div className="notes-list">
+                    {notifications.length > 0 ? (
+                      notifications.map((notif) => (
+                        <button
+                          type="button"
+                          key={notif.id}
+                          className={`note-row ${notif.read ? "read" : "unread"}`}
+                          onClick={() => {
+                            if (!notif.read) markNotificationRead(notif.id);
+                          }}
+                        >
+                          <span className={`note-status-dot ${notif.read ? "read" : "unread"}`} />
+                          <div className="note-content">
+                            <div className="note-top-row">
+                              <strong>{notif.title}</strong>
+                              <small>{notif.time}</small>
+                            </div>
+                            {notif.message && <p>{notif.message}</p>}
+                          </div>
+                        </button>
+                      ))
+                    ) : (
+                      <div className="notes-empty-state">
+                        <Bell size={22} />
+                        <p>No notifications yet.</p>
+                        <small>You're all caught up!</small>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

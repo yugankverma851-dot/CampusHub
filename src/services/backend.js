@@ -86,6 +86,44 @@ export const mapIssue = (x) => {
   };
 };
 
+export const mapNotification = (x) => {
+  let displayTime = "Just now";
+  if (x.created_at) {
+    const diffMs = Date.now() - new Date(x.created_at).getTime();
+    if (!Number.isNaN(diffMs)) {
+      const diffMins = Math.floor(diffMs / (1000 * 60));
+      const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+      const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+
+      if (diffMins < 1) {
+        displayTime = "Just now";
+      } else if (diffMins < 60) {
+        displayTime = `${diffMins}m ago`;
+      } else if (diffHours < 24) {
+        displayTime = `${diffHours}h ago`;
+      } else if (diffDays === 1) {
+        displayTime = "Yesterday";
+      } else {
+        displayTime = new Date(x.created_at).toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+        });
+      }
+    }
+  }
+
+  return {
+    id: x.id,
+    user_id: x.user_id || x.profile_id,
+    type: x.type || "info",
+    title: x.title,
+    message: x.message || x.body || "",
+    read: Boolean(x.read || x.read_at),
+    created_at: x.created_at,
+    time: displayTime,
+  };
+};
+
 export const backend = {
   enabled: supabaseEnabled,
 
@@ -287,6 +325,132 @@ export const backend = {
     return this.createIssue(d, userId);
   },
 
+  async getIssue(issueId) {
+    if (!supabase || !issueId) return null;
+    const { data, error } = await supabase
+      .from("issues")
+      .select(`
+        *,
+        issue_updates (
+          id,
+          issue_id,
+          status,
+          note,
+          message,
+          created_at,
+          created_by
+        )
+      `)
+      .eq("id", issueId)
+      .single();
+    if (error) throw error;
+    return data ? mapIssue(data) : null;
+  },
+
+  async allIssues() {
+    if (!supabase) return [];
+    const { data, error } = await supabase
+      .from("issues")
+      .select(`
+        *,
+        issue_updates (
+          id,
+          issue_id,
+          status,
+          note,
+          message,
+          created_at,
+          created_by
+        )
+      `)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data || []).map(mapIssue);
+  },
+
+  async updateIssueStatus(issueId, newStatus, staffUserId, note = "") {
+    if (!supabase) return null;
+    const { error: issueError } = await supabase
+      .from("issues")
+      .update({
+        status: newStatus,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", issueId);
+    if (issueError) throw issueError;
+
+    if (staffUserId && note.trim()) {
+      const messageText = note.trim();
+      const { error: updateError } = await supabase
+        .from("issue_updates")
+        .insert({
+          issue_id: issueId,
+          status: newStatus,
+          message: messageText,
+          note: messageText,
+          created_by: staffUserId,
+          user_id: staffUserId,
+        });
+      if (updateError) {
+        console.warn("Failed to insert issue update log:", updateError);
+      }
+    }
+
+    return this.getIssue(issueId);
+  },
+
+  async addIssueUpdate(issueId, { status, message, staffUserId }) {
+    if (!supabase) return null;
+    const updatePayload = {
+      issue_id: issueId,
+      status: status || "Open",
+      message: message.trim(),
+      note: message.trim(),
+      created_by: staffUserId,
+      user_id: staffUserId,
+    };
+    const { error: updateError } = await supabase
+      .from("issue_updates")
+      .insert(updatePayload);
+    if (updateError) throw updateError;
+
+    if (status) {
+      await supabase
+        .from("issues")
+        .update({
+          status,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", issueId);
+    }
+
+    return this.getIssue(issueId);
+  },
+
+  async assignIssue(issueId, assignedToUserId) {
+    if (!supabase) return null;
+    const { error } = await supabase
+      .from("issues")
+      .update({
+        assigned_to: assignedToUserId || null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", issueId);
+    if (error) throw error;
+    return this.getIssue(issueId);
+  },
+
+  async getStaffMembers() {
+    if (!supabase) return [];
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("id, full_name, role, avatar_url")
+      .in("role", ["staff", "admin"])
+      .order("full_name");
+    if (error) return [];
+    return data || [];
+  },
+
   async getIssueUpdates(issueId) {
     if (!supabase) return [];
     const { data, error } = await supabase
@@ -319,6 +483,146 @@ export const backend = {
       .single();
     if (error) throw error;
     return data;
+  },
+
+  async notifications(userId) {
+    if (!supabase || !userId) return [];
+    const { data, error } = await supabase
+      .from("notifications")
+      .select("*")
+      .or(`user_id.eq.${userId},profile_id.eq.${userId}`)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data || []).map(mapNotification);
+  },
+
+  async markNotificationRead(notificationId, userId) {
+    if (!supabase || !notificationId) return null;
+    let query = supabase
+      .from("notifications")
+      .update({
+        read: true,
+        read_at: new Date().toISOString(),
+      })
+      .eq("id", notificationId);
+
+    if (userId) {
+      query = query.or(`user_id.eq.${userId},profile_id.eq.${userId}`);
+    }
+
+    const { data, error } = await query.select().maybeSingle();
+    if (error) throw error;
+    return data ? mapNotification(data) : null;
+  },
+
+  async markAllNotificationsRead(userId) {
+    if (!supabase || !userId) return [];
+    const { data, error } = await supabase
+      .from("notifications")
+      .update({
+        read: true,
+        read_at: new Date().toISOString(),
+      })
+      .or(`user_id.eq.${userId},profile_id.eq.${userId}`)
+      .eq("read", false)
+      .select();
+    if (error) throw error;
+    return (data || []).map(mapNotification);
+  },
+
+  subscribeNotifications(userId, { onInsert, onUpdate, onDelete } = {}) {
+    if (!supabase || !userId) return () => {};
+
+    const channelName = `notifications-${userId}-${Date.now()}`;
+    const channel = supabase
+      .channel(channelName)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "notifications",
+        },
+        (payload) => {
+          const record = payload.new || payload.old;
+          const targetUser = record?.user_id || record?.profile_id;
+          // Strictly ensure this event is for the authenticated user
+          if (targetUser && targetUser !== userId) return;
+
+          if (payload.eventType === "INSERT" && onInsert) {
+            onInsert(mapNotification(payload.new));
+          } else if (payload.eventType === "UPDATE" && onUpdate) {
+            onUpdate(mapNotification(payload.new));
+          } else if (payload.eventType === "DELETE" && onDelete) {
+            onDelete(payload.old?.id);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  },
+
+  subscribeIssues(userId, { onUpdate } = {}) {
+    if (!supabase || !userId) return () => {};
+
+    const channelName = `issues-${userId}-${Date.now()}`;
+    const channel = supabase
+      .channel(channelName)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "issues",
+        },
+        (payload) => {
+          const record = payload.new;
+          if (record?.reported_by && record.reported_by !== userId) return;
+          if (onUpdate) {
+            onUpdate(mapIssue(payload.new));
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  },
+
+  subscribeAllIssues({ onInsert, onUpdate, onDelete } = {}) {
+    if (!supabase) return () => {};
+
+    const channelName = `admin-issues-${Date.now()}`;
+    const channel = supabase
+      .channel(channelName)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "issues",
+        },
+        async (payload) => {
+          if (payload.eventType === "INSERT" && onInsert) {
+            const fresh = await this.getIssue(payload.new.id);
+            onInsert(fresh || mapIssue(payload.new));
+          } else if (payload.eventType === "UPDATE" && onUpdate) {
+            const fresh = await this.getIssue(payload.new.id);
+            onUpdate(fresh || mapIssue(payload.new));
+          } else if (payload.eventType === "DELETE" && onDelete) {
+            onDelete(payload.old?.id);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   },
 
   subscribe() {
