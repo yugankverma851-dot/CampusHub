@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { BrowserRouter, Routes, Route, useNavigate } from "react-router-dom";
 import { ArrowRight, CalendarDays, Search, ShieldCheck } from "lucide-react";
 import Shell from "./components/Shell";
@@ -5,7 +6,8 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { DataProvider } from "./data/AppData";
 import Dashboard from "./pages/Dashboard";
-import Section from "./pages/Section";
+import ActivityPage from "./pages/ActivityPage";
+import SettingsPage from "./pages/SettingsPage";
 import ProfilePage from "./pages/ProfilePage";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
@@ -18,6 +20,15 @@ import "./App.css";
 import "./dashboard.css";
 
 function App() {
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const isReduced = localStorage.getItem("campushub_reduced_motion") === "true";
+      document.documentElement.classList.toggle("reduced-motion", isReduced);
+      const isHighContrast = localStorage.getItem("campushub_high_contrast_focus") === "true";
+      document.documentElement.classList.toggle("enhanced-focus", isHighContrast);
+    }
+  }, []);
+
   return (
     <AuthProvider>
       <DataProvider>
@@ -44,9 +55,9 @@ function App() {
                     </AdminRoute>
                   }
                 />
-                <Route path="/activity" element={<Section title="My activity" />} />
+                <Route path="/activity" element={<ActivityPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
-                <Route path="/settings" element={<Section title="Settings" />} />
+                <Route path="/settings" element={<SettingsPage />} />
                 <Route path="/dashboard/campus-map" element={<CampusMapPage />} />
               </Route>
             </Route>
