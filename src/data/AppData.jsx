@@ -291,7 +291,7 @@ export function DataProvider({ children }) {
     };
   }, [isLive, authUser?.id, authUser?.role]);
 
-  // Realtime subscriptions for live notifications and issue changes
+  // Realtime subscriptions for live notifications, issues, events, RSVPs, and lost & found
   useEffect(() => {
     if (!isLive || !authUser?.id) {
       return undefined;
@@ -344,10 +344,141 @@ export function DataProvider({ children }) {
       });
     }
 
+    const unsubEvents = backend.subscribeEvents(authUser.id, {
+      onInsert: (newEvent) => {
+        setEvents((current) => {
+          if (current.some((e) => e.id === newEvent.id)) {
+            return current.map((e) => (e.id === newEvent.id ? { ...e, ...newEvent } : e));
+          }
+          const next = [...current, newEvent];
+          return next.sort((a, b) => {
+            const da = a.event_date || "";
+            const db = b.event_date || "";
+            if (!da && !db) return 0;
+            if (!da) return 1;
+            if (!db) return -1;
+            return da.localeCompare(db);
+          });
+        });
+      },
+      onUpdate: (updatedEvent) => {
+        setEvents((current) =>
+          current.map((e) => (e.id === updatedEvent.id ? { ...e, ...updatedEvent } : e))
+        );
+      },
+      onDelete: (deletedId) => {
+        setEvents((current) => current.filter((e) => e.id !== deletedId));
+      },
+    });
+
+    const unsubEventRsvps = backend.subscribeEventRsvps({
+      onInsert: (rsvpRecord) => {
+        const eventId = rsvpRecord?.event_id;
+        const profileId = rsvpRecord?.profile_id;
+        if (!eventId) return;
+
+        const isMe = Boolean(authUser?.id && profileId === authUser.id);
+
+        setEvents((current) =>
+          current.map((event) => {
+            if (event.id !== eventId) return event;
+
+            // Avoid duplicate increments if local user's RSVP state is already confirmed
+            if (isMe && event.rsvp) {
+              return event;
+            }
+
+            const nextCount = (event.rsvpCount ?? 0) + 1;
+            return {
+              ...event,
+              rsvp: isMe ? true : event.rsvp,
+              rsvpCount: nextCount,
+            };
+          })
+        );
+
+        backend.getEvent(eventId, authUser.id).then((freshEvent) => {
+          if (freshEvent) {
+            setEvents((current) =>
+              current.map((e) => (e.id === freshEvent.id ? freshEvent : e))
+            );
+          }
+        }).catch(() => {});
+      },
+
+      onDelete: (rsvpRecord) => {
+        const eventId = rsvpRecord?.event_id;
+        const profileId = rsvpRecord?.profile_id;
+        if (!eventId) return;
+
+        const isMe = Boolean(authUser?.id && profileId === authUser.id);
+
+        setEvents((current) =>
+          current.map((event) => {
+            if (event.id !== eventId) return event;
+
+            // Avoid duplicate decrements if local user's RSVP state is already cancelled
+            if (isMe && !event.rsvp) {
+              return event;
+            }
+
+            const nextCount = Math.max(0, (event.rsvpCount ?? 0) - 1);
+            return {
+              ...event,
+              rsvp: isMe ? false : event.rsvp,
+              rsvpCount: nextCount,
+            };
+          })
+        );
+
+        backend.getEvent(eventId, authUser.id).then((freshEvent) => {
+          if (freshEvent) {
+            setEvents((current) =>
+              current.map((e) => (e.id === freshEvent.id ? freshEvent : e))
+            );
+          }
+        }).catch(() => {});
+      },
+
+      onUpdate: (rsvpRecord) => {
+        const eventId = rsvpRecord?.event_id;
+        if (!eventId) return;
+        backend.getEvent(eventId, authUser.id).then((freshEvent) => {
+          if (freshEvent) {
+            setEvents((current) =>
+              current.map((e) => (e.id === freshEvent.id ? freshEvent : e))
+            );
+          }
+        }).catch(() => {});
+      },
+    });
+
+    const unsubItems = backend.subscribeItems({
+      onInsert: (newItem) => {
+        setItems((current) => {
+          if (current.some((item) => item.id === newItem.id)) {
+            return current.map((item) => (item.id === newItem.id ? { ...item, ...newItem } : item));
+          }
+          return [newItem, ...current];
+        });
+      },
+      onUpdate: (updatedItem) => {
+        setItems((current) =>
+          current.map((item) => (item.id === updatedItem.id ? { ...item, ...updatedItem } : item))
+        );
+      },
+      onDelete: (deletedId) => {
+        setItems((current) => current.filter((item) => item.id !== deletedId));
+      },
+    });
+
     return () => {
       unsubNotifications();
       unsubIssues();
       unsubAllIssues();
+      unsubEvents();
+      unsubEventRsvps();
+      unsubItems();
     };
   }, [isLive, authUser?.id, authUser?.role]);
 

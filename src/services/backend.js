@@ -32,7 +32,7 @@ export const mapEvent = (x, currentUserId = null) => {
   };
 };
 
-const mapItem = (x) => {
+export const mapItem = (x) => {
   let displayDate = "Recent";
   if (x.item_date) {
     displayDate = new Date(`${x.item_date}T00:00:00`).toLocaleDateString("en-US", {
@@ -143,6 +143,23 @@ export const backend = {
     return (data || []).map((ev) => mapEvent(ev, userId));
   },
 
+  async getEvent(eventId, userId = null) {
+    if (!supabase || !eventId) return null;
+    const { data, error } = await supabase
+      .from("events")
+      .select(`
+        *,
+        event_rsvps (
+          profile_id,
+          status
+        )
+      `)
+      .eq("id", eventId)
+      .maybeSingle();
+    if (error || !data) return null;
+    return mapEvent(data, userId);
+  },
+
   async createEvent(eventData, userId) {
     if (!supabase) return null;
     const payload = {
@@ -210,6 +227,17 @@ export const backend = {
       .order("created_at", { ascending: false });
     if (error) throw error;
     return (data || []).map(mapItem);
+  },
+
+  async getItem(itemId) {
+    if (!supabase || !itemId) return null;
+    const { data, error } = await supabase
+      .from("lost_found_items")
+      .select("*")
+      .eq("id", itemId)
+      .maybeSingle();
+    if (error || !data) return null;
+    return mapItem(data);
   },
 
   async postItem(d, userId) {
@@ -615,6 +643,110 @@ export const backend = {
             onUpdate(fresh || mapIssue(payload.new));
           } else if (payload.eventType === "DELETE" && onDelete) {
             onDelete(payload.old?.id);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  },
+
+  subscribeEvents(userId = null, { onInsert, onUpdate, onDelete } = {}) {
+    if (!supabase) return () => {};
+
+    const channelName = `events-live-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const channel = supabase
+      .channel(channelName)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "events",
+        },
+        async (payload) => {
+          try {
+            if (payload.eventType === "INSERT" && onInsert) {
+              const fresh = await backend.getEvent(payload.new.id, userId);
+              onInsert(fresh || mapEvent(payload.new, userId));
+            } else if (payload.eventType === "UPDATE" && onUpdate) {
+              const fresh = await backend.getEvent(payload.new.id, userId);
+              onUpdate(fresh || mapEvent(payload.new, userId));
+            } else if (payload.eventType === "DELETE" && onDelete) {
+              onDelete(payload.old?.id);
+            }
+          } catch {
+            // Realtime errors must not crash the application
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  },
+
+  subscribeEventRsvps({ onInsert, onDelete, onUpdate } = {}) {
+    if (!supabase) return () => {};
+
+    const channelName = `event-rsvps-live-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const channel = supabase
+      .channel(channelName)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "event_rsvps",
+        },
+        (payload) => {
+          try {
+            if (payload.eventType === "INSERT" && onInsert) {
+              onInsert(payload.new);
+            } else if (payload.eventType === "DELETE" && onDelete) {
+              onDelete(payload.old);
+            } else if (payload.eventType === "UPDATE" && onUpdate) {
+              onUpdate(payload.new);
+            }
+          } catch {
+            // Realtime errors must not crash the application
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  },
+
+  subscribeItems({ onInsert, onUpdate, onDelete } = {}) {
+    if (!supabase) return () => {};
+
+    const channelName = `items-live-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const channel = supabase
+      .channel(channelName)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "lost_found_items",
+        },
+        (payload) => {
+          try {
+            if (payload.eventType === "INSERT" && onInsert) {
+              onInsert(mapItem(payload.new));
+            } else if (payload.eventType === "UPDATE" && onUpdate) {
+              onUpdate(mapItem(payload.new));
+            } else if (payload.eventType === "DELETE" && onDelete) {
+              onDelete(payload.old?.id);
+            }
+          } catch {
+            // Realtime errors must not crash the application
           }
         }
       )
