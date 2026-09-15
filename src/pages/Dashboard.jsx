@@ -111,16 +111,19 @@ export default function Dashboard() {
         </section>
         <aside className="side-stack">
           <Card>
-            <SectionTitle label="CAMPUS UPDATES" title="Stay in the loop" />
+            <SectionTitle label="CAMPUS ACTIVITY" title="Stay in the loop" />
             {updates.map((update) => (
               <div className="update" key={update.id}>
                 <div>
                   <strong>{update.title}</strong>
                   <p>{update.time}</p>
                 </div>
-                <Badge>{update.level}</Badge>
+                <Badge className={update.badgeClass}>{update.level}</Badge>
               </div>
             ))}
+            {!updates.length && (
+              <p className="map-note">No recent campus activity yet.</p>
+            )}
           </Card>
           <Card>
             <SectionTitle label="ISSUE STATUS" title="Your campus reports" link="/report-issue" />

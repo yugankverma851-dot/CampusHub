@@ -165,12 +165,6 @@ const seedStaffMembers = [
   { id: "staff-3", full_name: "Devon Chen", role: "Utilities Specialist", avatar_url: "" },
 ];
 
-const seedUpdates = [
-  { id: 1, title: "Academic timetable window opens", level: "High", time: "Today · 9:00 AM", unread: true },
-  { id: 2, title: "Library extended hours this weekend", level: "Info", time: "Today · 8:15 AM", unread: true },
-  { id: 3, title: "Student services desk relocation", level: "Notice", time: "Yesterday · 4:30 PM", unread: true },
-];
-
 const seedNotifications = [
   {
     id: "demo-notif-1",
@@ -217,6 +211,164 @@ function formatShortDate(value) {
   return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+function parseActivityTimestamp(isoStr, fallbackStr) {
+  if (isoStr) {
+    const t = new Date(isoStr).getTime();
+    if (!Number.isNaN(t)) return t;
+  }
+  if (fallbackStr && typeof fallbackStr === "string") {
+    const direct = new Date(fallbackStr).getTime();
+    if (!Number.isNaN(direct)) return direct;
+    const year = new Date().getFullYear();
+    const withYear = new Date(`${fallbackStr} ${year}`).getTime();
+    if (!Number.isNaN(withYear)) return withYear;
+  }
+  return 0;
+}
+
+function formatActivityTime(isoStr, fallbackStr) {
+  if (isoStr) {
+    const parsed = new Date(isoStr).getTime();
+    if (!Number.isNaN(parsed)) {
+      const diffMs = Date.now() - parsed;
+      if (diffMs >= 0) {
+        const diffMins = Math.floor(diffMs / (1000 * 60));
+        const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+        const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+        if (diffMins < 1) return "Just now";
+        if (diffMins < 60) return `${diffMins}m ago`;
+        if (diffHours < 24) return `${diffHours}h ago`;
+        if (diffDays === 1) return "Yesterday";
+        return new Date(isoStr).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      }
+    }
+  }
+  return fallbackStr || "Recent";
+}
+
+export function buildCampusActivityFeed({ events = [], items = [], issues = [] } = {}) {
+  const list = [];
+
+  // 1. Events created & upcoming
+  for (const event of events) {
+    const ts = parseActivityTimestamp(event.created_at, event.event_date || event.date);
+    const timeDisplay = formatActivityTime(
+      event.created_at,
+      event.date ? `${event.date} · ${event.time || "Upcoming"}` : "Upcoming",
+    );
+
+    list.push({
+      id: `act-event-${event.id}`,
+      title: `New event: ${event.title}`,
+      time: timeDisplay,
+      level: event.category || "Event",
+      badgeClass: "",
+      timestamp: ts,
+    });
+
+    // 2. Event RSVPs
+    if (event.rsvp) {
+      list.push({
+        id: `act-rsvp-user-${event.id}`,
+        title: `RSVP confirmed: ${event.title}`,
+        time: timeDisplay,
+        level: "Going",
+        badgeClass: "badge-status-resolved",
+        timestamp: ts ? ts + 20 : Date.now(),
+      });
+    } else if (event.rsvpCount > 0) {
+      list.push({
+        id: `act-rsvp-count-${event.id}`,
+        title: `${event.rsvpCount} ${event.rsvpCount === 1 ? "student" : "students"} attending ${event.title}`,
+        time: timeDisplay,
+        level: "RSVP",
+        badgeClass: "",
+        timestamp: ts ? ts + 10 : Date.now() - 10000,
+      });
+    }
+  }
+
+  // 3. Lost & Found posts and claims
+  for (const item of items) {
+    const ts = parseActivityTimestamp(item.created_at, item.item_date || item.date);
+    const timeDisplay = formatActivityTime(item.created_at, item.date || "Recent");
+
+    if (item.isClaimed) {
+      list.push({
+        id: `act-item-claimed-${item.id}`,
+        title: `Item claimed: ${item.name}`,
+        time: item.claimed_at ? formatActivityTime(item.claimed_at, timeDisplay) : timeDisplay,
+        level: "Claimed",
+        badgeClass: "badge-claimed",
+        timestamp: item.claimed_at ? parseActivityTimestamp(item.claimed_at) : (ts ? ts + 30 : Date.now()),
+      });
+    }
+
+    list.push({
+      id: `act-item-posted-${item.id}`,
+      title: `${item.type === "Found" ? "Found item" : "Lost item"}: ${item.name}`,
+      time: timeDisplay,
+      level: item.type || "Item",
+      badgeClass: item.type === "Found" ? "badge-found" : "badge-lost",
+      timestamp: ts,
+    });
+  }
+
+  // 4. Issue reports & issue updates
+  for (const issue of issues) {
+    const ts = parseActivityTimestamp(issue.created_at, issue.created);
+    const timeDisplay = formatActivityTime(issue.created_at, issue.created || "Recent");
+
+    if (Array.isArray(issue.updates)) {
+      for (const u of issue.updates) {
+        const uTs = parseActivityTimestamp(u.created_at, u.date);
+        const uTime = formatActivityTime(u.created_at, u.date || timeDisplay);
+        const statusNorm = String(u.status || "").toLowerCase().replace(/\s+/g, "-");
+        let badgeClass = "badge-status-open";
+        if (statusNorm === "resolved") badgeClass = "badge-status-resolved";
+        else if (statusNorm === "in-progress") badgeClass = "badge-status-progress";
+        else if (statusNorm === "acknowledged") badgeClass = "badge-status-acknowledged";
+
+        list.push({
+          id: `act-issue-upd-${issue.id}-${u.id}`,
+          title: `${issue.title || `${issue.category} Report`}: ${u.status}`,
+          time: uTime,
+          level: u.status || "Update",
+          badgeClass,
+          timestamp: uTs || (ts ? ts + 40 : 0),
+        });
+      }
+    }
+
+    const issueStatusNorm = String(issue.status || "").toLowerCase().replace(/\s+/g, "-");
+    let reportBadgeClass = "badge-status-open";
+    if (issueStatusNorm === "resolved") reportBadgeClass = "badge-status-resolved";
+    else if (issueStatusNorm === "in-progress") reportBadgeClass = "badge-status-progress";
+
+    list.push({
+      id: `act-issue-rep-${issue.id}`,
+      title: `Report: ${issue.title || `${issue.category} Report`}`,
+      time: timeDisplay,
+      level: issue.status || "Open",
+      badgeClass: reportBadgeClass,
+      timestamp: ts,
+    });
+  }
+
+  // Deduplicate and sort newest first
+  const seen = new Set();
+  const unique = [];
+  for (const entry of list) {
+    if (!seen.has(entry.id)) {
+      seen.add(entry.id);
+      unique.push(entry);
+    }
+  }
+
+  unique.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+  return unique.slice(0, 5);
+}
+
 export function DataProvider({ children }) {
   const { user: authUser, isDemo, setAvatarUrl: authSetAvatar } = useAuth();
 
@@ -225,7 +377,6 @@ export function DataProvider({ children }) {
   const [issues, setIssues] = useState(seedIssues);
   const [allIssues, setAllIssues] = useState(seedAllIssues);
   const [staffMembers, setStaffMembers] = useState(seedStaffMembers);
-  const [updates, setUpdates] = useState(seedUpdates);
   const [loading, setLoading] = useState(false);
   const [eventsLoading, setEventsLoading] = useState(false);
   const [itemsLoading, setItemsLoading] = useState(false);
@@ -565,6 +716,18 @@ export function DataProvider({ children }) {
     () => items.filter((item) => item.reported_by === authUser?.id || item.claimed_by === authUser?.id),
     [items, authUser?.id],
   );
+
+  const updates = useMemo(() => {
+    const relevantIssues =
+      (authUser?.role === "Staff" || authUser?.role === "Admin") && allIssues.length > 0
+        ? allIssues
+        : issues;
+    return buildCampusActivityFeed({
+      events,
+      items,
+      issues: relevantIssues,
+    });
+  }, [events, items, issues, allIssues, authUser?.role]);
 
   const value = useMemo(
     () => ({
@@ -969,7 +1132,7 @@ export function DataProvider({ children }) {
       },
 
       markUpdatesRead: () => {
-        setUpdates((current) => current.map((update) => ({ ...update, unread: false })));
+        // Activity feed is dynamically derived from live campus events
       },
 
       setAvatar: (file) => {
