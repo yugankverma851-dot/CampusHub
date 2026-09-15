@@ -13,6 +13,7 @@ import Logout from "./pages/Logout";
 import { EventsPage, LostFoundPage, IssuePage } from "./pages/Workflows";
 import AdminPage from "./pages/AdminPage";
 import AdminRoute from "./components/AdminRoute";
+import CampusMapPage from "./pages/CampusMapPage";
 import "./App.css";
 import "./dashboard.css";
 
@@ -46,7 +47,7 @@ function App() {
                 <Route path="/activity" element={<Section title="My activity" />} />
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/settings" element={<Section title="Settings" />} />
-                <Route path="/dashboard/campus-map" element={<Section title="Campus map" />} />
+                <Route path="/dashboard/campus-map" element={<CampusMapPage />} />
               </Route>
             </Route>
 
