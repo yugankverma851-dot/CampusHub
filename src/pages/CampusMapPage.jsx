@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { MapPin, Compass, Sparkles, Building, CalendarDays } from "lucide-react";
+import { MapPin, Compass, Building, CalendarDays } from "lucide-react";
 import CampusScene from "../components/CampusScene";
 import { Card, Badge } from "../components/ui";
 
@@ -13,15 +13,16 @@ export default function CampusMapPage() {
     >
       <div className="heading">
         <div>
-          <small>CAMPUS NAVIGATION &amp; 3D SPATIAL MAP</small>
-          <h1>Interactive Campus Map</h1>
+          <small>CAMPUSHUB CAMPUS</small>
+          <h1>Explore the campus in 3D</h1>
           <p>
-            Explore LPU-inspired academic blocks, residential towers, sports arenas, and dining hubs in real-time 3D.
+            Interactive campus directory • Buildings • Facilities • Student life
           </p>
         </div>
         <div className="campus-map-page-stats">
           <Badge className="badge-lpu-model">
-            <Sparkles size={13} /> LPU-Inspired Model
+            <span className="live-pulsing-dot" />
+            CAMPUS MAP
           </Badge>
         </div>
       </div>

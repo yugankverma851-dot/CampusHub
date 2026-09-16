@@ -55,7 +55,7 @@ export default function Dashboard() {
         <section className="wide-stack">
           <Card>
             <SectionTitle label="CAMPUS MAP" title="Explore the demo campus" link="/dashboard/campus-map" />
-            <p className="map-note">Interactive concept view — procedural buildings, not a representation of actual campus buildings.</p>
+            <p className="map-note">Explore an interactive 3D model of the CampusHub campus.</p>
             <CampusScene />
           </Card>
           <Card>
