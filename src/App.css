@@ -1805,6 +1805,7 @@
 
 .admin-table {
   width: 100%;
+  min-width: 620px;
   border-collapse: collapse;
   text-align: left;
   font-size: 13px;
@@ -1893,6 +1894,52 @@
 
 .admin-manage-btn:hover {
   background: #dbeafe;
+}
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(23, 32, 51, 0.6);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 999;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+
+.modal-box {
+  position: relative;
+  width: min(620px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 24px 28px;
+  box-shadow: 0 24px 80px rgba(15, 23, 42, 0.25);
+  border: 1px solid var(--line, #e2e8f0);
+}
+
+.modal-close {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  border: 0;
+  background: #f1f5f9;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  color: #64748b;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  z-index: 5;
+}
+
+.modal-close:hover {
+  background: #e2e8f0;
+  color: #0f172a;
 }
 
 .admin-modal-box {
@@ -2310,7 +2357,8 @@
   }
 }
 
-.inspector-header {
+.inspector-header,
+.inspector-head {
   padding: 14px 16px;
   border-bottom: 1px solid #f1f5f9;
   display: flex;
@@ -2319,15 +2367,31 @@
   gap: 10px;
 }
 
-.inspector-title-group h3 {
+.inspector-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.inspector-color-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
+}
+
+.inspector-title-group h3,
+.inspector-title-wrap h2 {
   margin: 0 0 2px;
   font-size: 16px;
   font-weight: 750;
   color: #0f172a;
 }
 
-.inspector-title-group p {
-  margin: 0 0 6px;
+.inspector-title-group p,
+.inspector-title-wrap p {
+  margin: 0;
   font-size: 12px;
   color: #64748b;
 }
@@ -2336,6 +2400,7 @@
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+  align-items: center;
 }
 
 .inspector-badge {
@@ -2347,23 +2412,35 @@
   letter-spacing: 0.4px;
 }
 
-.inspector-badge.zone {
+.inspector-badge.zone,
+.inspector-zone-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
   background: #f1f5f9;
   color: #475569;
+  padding: 3px 8px;
+  border-radius: 999px;
 }
 
-.inspector-close-btn {
+.inspector-close-btn,
+.inspector-close {
   background: transparent;
   border: none;
   font-size: 16px;
   color: #94a3b8;
   cursor: pointer;
-  padding: 2px 6px;
+  padding: 4px;
   border-radius: 6px;
+  display: grid;
+  place-items: center;
   transition: all 0.15s ease;
 }
 
-.inspector-close-btn:hover {
+.inspector-close-btn:hover,
+.inspector-close:hover {
   background: #f1f5f9;
   color: #0f172a;
 }
@@ -2392,6 +2469,63 @@
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid #e2e8f0;
+}
+
+.inspector-facilities {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.inspector-facilities .eyebrow {
+  font-size: 10px;
+  margin-bottom: 6px;
+}
+
+.inspector-facilities ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.inspector-facilities li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #475569;
+}
+
+.inspector-facilities li svg {
+  color: #16a34a;
+  flex-shrink: 0;
+}
+
+.inspector-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: #f1f5f9;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.inspector-meta-row > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.inspector-meta-row svg {
+  color: #64748b;
 }
 
 .detail-item {
@@ -2717,10 +2851,112 @@
   color: #1e3a8a;
 }
 
+/* CampusMapPage Component Styles */
+.campus-map-main-card {
+  padding: 0 !important;
+  overflow: hidden;
+  border-radius: 16px;
+}
+
+.badge-lpu-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #f0fdf4;
+  color: #16a34a;
+  border: 1px solid #bbf7d0;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.campus-zones-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 16px;
+  margin-top: 4px;
+}
+
+.zone-summary-item {
+  background: #ffffff;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.zone-summary-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.zone-summary-item strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 2px;
+}
+
+.zone-summary-item p {
+  font-size: 12px;
+  color: #64748b;
+  margin: 0;
+  line-height: 1.4;
+}
+
+/* Responsive Rules for Tablet & Mobile */
+@media (max-width: 860px) {
+  .sidebar {
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    z-index: 100 !important;
+  }
+  .sidebar.open {
+    transform: translateX(0);
+  }
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 99 !important;
+    background: rgba(23, 32, 51, 0.45);
+    border: 0;
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+  }
+  .brand button,
+  .hamb {
+    display: block !important;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  .main {
+    margin-left: 0 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  .main header {
+    padding: 0 16px;
+    height: 65px;
+  }
+  .main header label {
+    display: none;
+  }
+}
+
 @media (max-width: 768px) {
   .campus-map-hud-top {
     flex-direction: column;
     align-items: flex-start;
+    gap: 6px;
   }
   .campus-zone-pills {
     max-width: 100%;
@@ -2732,17 +2968,23 @@
     width: 100%;
   }
   .campus-building-inspector {
-    width: 100%;
+    width: calc(100% - 24px);
     max-width: 100%;
     left: 12px;
     right: 12px;
     top: auto;
     bottom: 12px;
     max-height: 55%;
+    z-index: 30;
   }
   .campus-camera-toolbar {
-    bottom: auto;
-    top: 72px;
+    bottom: 12px !important;
+    left: 12px !important;
+    top: auto !important;
+    z-index: 10;
+  }
+  .campus-map-footer-note {
+    display: none;
   }
 }
 

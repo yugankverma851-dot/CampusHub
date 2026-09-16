@@ -253,12 +253,12 @@ export default function Shell() {
                     event.target.value = "";
                   }}
                 />
-                {user.avatarUrl ? <img src={user.avatarUrl} alt="" className="avatar-image" /> : <b>{user.initials}</b>}
+                {user?.avatarUrl ? <img src={user.avatarUrl} alt="" className="avatar-image" /> : <b>{user?.initials || "U"}</b>}
               </label>
               <NavLink to="/profile">
                 <span>
-                  <strong>{user.fullName}</strong>
-                  <small>{user.role}</small>
+                  <strong>{user?.fullName || "Campus User"}</strong>
+                  <small>{user?.role || "Student"}</small>
                 </span>
               </NavLink>
             </div>
